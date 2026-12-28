@@ -1574,6 +1574,74 @@ class BotInstance:
         elif low == "/status":
             st = "Playing" if (self._active_voice_client and getattr(self._active_voice_client, "is_running", False)) else ("Busy" if self.busy else "Ready")
             await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Bot Online ({st}) | Playlist: {len(self.music_playlist)} | Region: {self.region}")
+        elif low in ("/mimic_on", "/mimic_off"):
+            # Toggle state is exposed for compatibility; packet mirroring requires
+            # a supported incoming-emote event stream and is not enabled here.
+            self.emote_mimic_enabled = (low == "/mimic_on")
+            state = "ON" if self.emote_mimic_enabled else "OFF"
+            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Emote mimic setting: {state}.")
+        elif low.startswith("/mimic "):
+            parts = cmd.split(maxsplit=2)
+            if len(parts) != 3 or not parts[1].isdigit():
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /mimic <uid> <emote name|number>")
+            else:
+                # Reuse the existing safe emote sender for a selected player.
+                target_uid, emote_name = parts[1], parts[2]
+                normalized = " ".join(emote_name.lower().replace("_", " ").replace("-", " ").split())
+                emote_id = Nova.NAME_EMOTES.get(normalized) or Nova.NAME_TO_EMOTE_ID.get(normalized)
+                if normalized.isdigit():
+                    n = int(normalized)
+                    emote_id = Nova.NUMBER_EMOTES.get(normalized) or Nova.EMOTE_MAP.get(n) or (n if 909000000 <= n <= 909999999 else None)
+                if not emote_id:
+                    for number, display_name in Nova.EMOTE_MENU.items():
+                        candidate = " ".join(str(display_name).lower().replace("_", " ").replace("-", " ").split())
+                        if candidate == normalized:
+                            emote_id = Nova.NUMBER_EMOTES.get(str(number)) or Nova.EMOTE_MAP.get(int(number))
+                            break
+                if not emote_id:
+                    await self._send_chat_reply(reply_id, chat_type, "[FF0000]Emote not found. Use /menu.")
+                elif not self.key or not self.iv or not self.online_writer or self.online_writer.is_closing():
+                    await self._send_chat_reply(reply_id, chat_type, "[FF0000]Game connection is not ready.")
+                else:
+                    pkt = await Emote_k(int(target_uid), int(emote_id), self.key, self.iv, self.region or "bd")
+                    self.online_writer.write(pkt); await self.online_writer.drain()
+                    await self._send_chat_reply(reply_id, chat_type, "[00FF00]Mimic emote sent.")
+        elif low.startswith("/msg "):
+            parts = cmd.strip().split()
+            if len(parts) < 3 or not parts[-1].isdigit():
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /msg <text> <times 1-5>")
+            else:
+                count = int(parts[-1])
+                message = " ".join(parts[1:-1]).strip()
+                if not message or not 1 <= count <= 5:
+                    await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Count must be 1-5. Usage: /msg <text> <times>")
+                else:
+                    await self._send_chat_reply(reply_id, chat_type, f"[00D1FF]Sending message {count} time(s)...")
+                    for i in range(count):
+                        await self._send_chat_reply(reply_id, chat_type, message)
+                        if i + 1 < count:
+                            await asyncio.sleep(1.0)
+        elif low in ("/rashi", "/zodiac"):
+            signs = [("মেষ ♈","লাল","৯","মঙ্গলবার"),("বৃষ ♉","সবুজ","৬","শুক্রবার"),("মিথুন ♊","হলুদ","৫","বুধবার"),("কর্কট ♋","সাদা","২","সোমবার"),("সিংহ ♌","কমলা","১","রবিবার"),("কন্যা ♍","সবুজ","৫","বুধবার"),("তুলা ♎","নীল","৬","শুক্রবার"),("বৃশ্চিক ♏","মেরুন","৯","মঙ্গলবার"),("ধনু ♐","বেগুনি","৩","বৃহস্পতিবার"),("মকর ♑","বাদামি","৮","শনিবার"),("কুম্ভ ♒","আকাশি","৪","শনিবার"),("মীন ♓","সমুদ্রনীল","৭","বৃহস্পতিবার")]
+            sign,color,number,day = random.choice(signs)
+            await self._send_chat_reply(reply_id, chat_type, f"[00D1FF]রাশিফল (মজার জন্য)\nরাশি: {sign}\nরং: {color}\nশুভ সংখ্যা: {number}\nদিন: {day}")
+        elif low.startswith(("/luck ", "/lucky ")):
+            name = cmd.split(maxsplit=1)[1].strip().title()
+            score = random.randint(1,100)
+            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]🍀 {name}-এর আজকের lucky score: {score}% (শুধু মজা!)")
+        elif low.startswith("/praisa "):
+            name = cmd.split(maxsplit=1)[1].strip()
+            lines = [f"🌟 {name}, তোমার চেষ্টা আর পরিশ্রম একদিন দারুণ ফল দেবে!",f"💎 {name}, নিজের মতো থাকো—তোমার আলাদা গুণ আছে!",f"🚀 {name}, আত্মবিশ্বাস রাখো এবং এগিয়ে চলো!"]
+            await self._send_chat_reply(reply_id, chat_type, random.choice(lines))
+        elif low.startswith("/sadlater "):
+            name = cmd.split(maxsplit=1)[1].strip()
+            await self._send_chat_reply(reply_id, chat_type, f"💙 {name}, কঠিন সময়ও কেটে যায়। নিজের যত্ন নিও, সামনে ভালো দিন আসুক।")
+        elif low.startswith("/later "):
+            name = cmd.split(maxsplit=1)[1].strip()
+            await self._send_chat_reply(reply_id, chat_type, f"💌 প্রিয় {name}, ভালো থেকো—তোমার আগামী দিনগুলো আনন্দে ভরে উঠুক।")
+        elif low == "/wyr":
+            prompts = ["Would you rather explore space or the deep ocean?","Would you rather master every instrument or every language?","Would you rather travel to the past or the future?","Would you rather have unlimited books or unlimited music?"]
+            await self._send_chat_reply(reply_id, chat_type, "[00D1FF]🤔 WOULD YOU RATHER?\n" + random.choice(prompts))
         elif low == "/menu" or low.startswith(("/menu ", "/emotes", "/emote-menu")):
             parts = cmd.split(maxsplit=1)
             if len(parts) > 1 and not parts[1].strip().isdigit():

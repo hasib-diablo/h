@@ -9,3 +9,4 @@ aiohttp
 urllib3
 protobuf>=6.32.0
 google-play-scraper
+psutil

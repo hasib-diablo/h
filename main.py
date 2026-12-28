@@ -807,6 +807,7 @@ class BotInstance:
         self._last_invite_owner = None
         self.has_played_welcome = False
         self.volume = 1.0
+        self._evo_cycle_task = None
 
     def _send_online_packet_threadsafe(self, pkt: bytes):
         if self._main_loop and self.online_writer and not self.online_writer.is_closing():
@@ -1382,6 +1383,79 @@ class BotInstance:
             except Exception as exc:
                 print(f"[{self.uid[:8]}] [AI ERROR] {exc}")
                 await self._send_chat_reply(reply_id, chat_type, "[FF0000]AI request failed. Please try again.")
+        elif low == "/ig" or low.startswith("/ig "):
+            username = cmd[3:].strip().lstrip("@").split()[0] if cmd[3:].strip() else ""
+            if not username:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /ig <username>")
+                return
+            await self._send_chat_reply(reply_id, chat_type, f"[00D1FF]Fetching Instagram info: @{username}...")
+            try:
+                def _ig_lookup():
+                    r = requests.get(f"https://kallu-insta-info-api.vercel.app/api/insta/{username}", timeout=15)
+                    r.raise_for_status()
+                    return r.json()
+                user = await asyncio.to_thread(_ig_lookup)
+                followers = user.get("edge_followed_by", {}).get("count") or user.get("followers_count", 0)
+                following = user.get("edge_follow", {}).get("count") or user.get("following_count", 0)
+                posts = user.get("media_count") or user.get("edge_owner_to_timeline_media", {}).get("count", 0)
+                result = (f"[FFFFFF]INSTAGRAM INFO\nName: {user.get('full_name', 'Unknown')}\n"
+                          f"Username: @{username}\nFollowers: {followers}\nFollowing: {following}\n"
+                          f"Posts: {posts}\nPrivate: {user.get('is_private', 'N/A')}\nVerified: {user.get('is_verified', 'N/A')}")
+                await self._send_chat_reply(reply_id, chat_type, result[:1800])
+            except Exception as exc:
+                await self._send_chat_reply(reply_id, chat_type, f"[FF0000]Instagram lookup failed: {str(exc)[:180]}")
+        elif low == "/tt" or low.startswith("/tt "):
+            username = cmd[3:].strip().lstrip("@").split()[0] if cmd[3:].strip() else ""
+            if not username:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /tt <username>")
+                return
+            await self._send_chat_reply(reply_id, chat_type, f"[00D1FF]Fetching TikTok info: @{username}...")
+            try:
+                def _tt_lookup():
+                    r = requests.get("https://tiktok-api-mafia-ayan.vercel.app/tkinfo", params={"username": username}, timeout=15)
+                    r.raise_for_status()
+                    return r.json()
+                user = await asyncio.to_thread(_tt_lookup)
+                if user.get("status") is not True:
+                    raise ValueError("User not found or API unavailable")
+                result = (f"[FFFFFF]TIKTOK INFO\nUsername: @{user.get('username', username)}\n"
+                          f"Name: {user.get('name', 'Unknown')}\nFollowers: {user.get('followers', 0)}\n"
+                          f"Following: {user.get('following', 0)}\nLikes: {user.get('hearts', 0)}\n"
+                          f"Videos: {user.get('videos', 0)}\nPrivate: {user.get('is_private', 'N/A')}")
+                await self._send_chat_reply(reply_id, chat_type, result[:1800])
+            except Exception as exc:
+                await self._send_chat_reply(reply_id, chat_type, f"[FF0000]TikTok lookup failed: {str(exc)[:180]}")
+        elif low == "/yt" or low.startswith("/yt "):
+            channel = cmd[3:].strip()
+            if not channel:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /yt <channel>")
+                return
+            await self._send_chat_reply(reply_id, chat_type, f"[00D1FF]Fetching YouTube info: {channel}...")
+            try:
+                def _yt_lookup():
+                    r = requests.get("https://diablo-yt-info.vercel.app/yt-info/yt", params={"channel": channel.lstrip("@").strip()}, timeout=15)
+                    r.raise_for_status()
+                    return r.json()
+                data = await asyncio.to_thread(_yt_lookup)
+                if not isinstance(data, dict) or not data.get("success"):
+                    raise ValueError("Channel not found or API unavailable")
+                result = (f"[FFFFFF]YOUTUBE INFO\nChannel: {data.get('channel_name', channel)}\n"
+                          f"Channel ID: {data.get('channel_id', 'N/A')}\nSubscribers: {data.get('subscribers', 'N/A')}\n"
+                          f"Views: {data.get('total_views', 'N/A')}\nDescription: {str(data.get('description', ''))[:500]}")
+                await self._send_chat_reply(reply_id, chat_type, result[:1800])
+            except Exception as exc:
+                await self._send_chat_reply(reply_id, chat_type, f"[FF0000]YouTube lookup failed: {str(exc)[:180]}")
+        elif low in ("/mth", "/math") or low.startswith(("/mth ", "/math ")):
+            split_cmd = cmd.split(maxsplit=1)
+            expression = split_cmd[1].strip() if len(split_cmd) == 2 else ""
+            if not expression:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /mth <expression> or /math <expression>")
+                return
+            try:
+                ok, result = await Nova.get_math_result_api(expression)
+                await self._send_chat_reply(reply_id, chat_type, str(result)[:1800] if ok else f"[FF0000]{str(result)[:500]}")
+            except Exception as exc:
+                await self._send_chat_reply(reply_id, chat_type, f"[FF0000]Math API failed: {str(exc)[:180]}")
         elif low.startswith("/join"):
             tc = "".join(ch for ch in cmd[5:] if ch.isdigit())
             if not tc:
@@ -1405,13 +1479,13 @@ class BotInstance:
                 clean_t = _clean_track_title(r["title"], max_len=24)
                 dur = r.get("duration") or "?"
                 lines.append(f"[FFFFFF]{i+1}. [00FFFF]{clean_t} [AAAAAA]({dur})")
-            lines.append("[00FF00]Reply 1-5 to play")
+            lines.append("[00FF00]Reply !1-!5 to play")
             await self._send_chat_reply(reply_id, chat_type, "\n".join(lines))
         elif low == "/search":
             await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /search <song name>")
-        elif cmd in ("1", "2", "3", "4", "5") and self.temp_search_results:
+        elif cmd in ("!1", "!2", "!3", "!4", "!5") and self.temp_search_results:
             if self.playlist_chat_id in (None, chat_id, reply_id, sender_uid):
-                idx = int(cmd) - 1
+                idx = int(cmd[1:]) - 1
                 if 0 <= idx < len(self.temp_search_results):
                     selected = self.temp_search_results[idx]
                     self.music_playlist.append(selected)
@@ -1499,36 +1573,46 @@ class BotInstance:
         elif low == "/status":
             st = "Playing" if (self._active_voice_client and getattr(self._active_voice_client, "is_running", False)) else ("Busy" if self.busy else "Ready")
             await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Bot Online ({st}) | Playlist: {len(self.music_playlist)} | Region: {self.region}")
-        elif low.startswith(("/menu", "/emotes")):
+        elif low == "/menu" or low.startswith(("/menu ", "/emotes", "/emote-menu")):
             parts = cmd.split(maxsplit=1)
-            try:
-                page = int(parts[1]) if len(parts) > 1 else 1
-            except ValueError:
-                page = 1
+            if len(parts) > 1 and not parts[1].strip().isdigit():
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /menu [page]")
+                return
+            page = int(parts[1]) if len(parts) > 1 else 1
             await self._send_chat_reply(reply_id, chat_type, Nova.get_menu_page(page, per_page=8))
-        elif low.startswith(("/e ", "/emote ")):
-            parts = cmd.split()
+        elif low in ("/e", "/emote") or low.startswith(("/e ", "/emote ")):
+            parts = cmd.split(maxsplit=2)
             if len(parts) < 2:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /e <name|number> or /e <uid> <name|number>")
                 return
-            emote_name = parts[-1].lower()
-            emote_id = Nova.NUMBER_EMOTES.get(emote_name) if emote_name.isdigit() else (Nova.NAME_EMOTES.get(emote_name) or Nova.NAME_TO_EMOTE_ID.get(emote_name))
-            if not emote_id:
-                await self._send_chat_reply(reply_id, chat_type, "[FF0000]Emote not found. Use /menu.")
-                return
             target = sender_uid
-            if len(parts) >= 3:
-                if not parts[-2].isdigit():
-                    await self._send_chat_reply(reply_id, chat_type, "[FF0000]Usage: /e <uid> <emote>")
-                    return
-                target = int(parts[-2])
+            emote_text = " ".join(parts[1:]).strip()
+            if len(parts) == 3 and parts[1].isdigit():
+                target = int(parts[1])
+                emote_text = parts[2].strip()
+            normalized = " ".join(emote_text.lower().replace("_", " ").replace("-", " ").split())
+            emote_id = None
+            if normalized.isdigit():
+                emote_id = Nova.NUMBER_EMOTES.get(normalized) or Nova.EMOTE_MAP.get(int(normalized))
+            else:
+                emote_id = Nova.NAME_EMOTES.get(normalized) or Nova.NAME_TO_EMOTE_ID.get(normalized)
+                if not emote_id:
+                    for number, display_name in Nova.EMOTE_MENU.items():
+                        candidate = " ".join(str(display_name).lower().replace("_", " ").replace("-", " ").split())
+                        if candidate == normalized:
+                            emote_id = Nova.NUMBER_EMOTES.get(str(number)) or Nova.EMOTE_MAP.get(int(number))
+                            break
+            if not emote_id:
+                await self._send_chat_reply(reply_id, chat_type, "[FF0000]Emote not found. Use /menu and enter its number or full name.")
+                return
+            if not self.key or not self.iv or not self.online_writer or self.online_writer.is_closing():
+                await self._send_chat_reply(reply_id, chat_type, "[FF0000]Game connection is offline or not ready.")
+                return
             try:
                 pkt = await Emote_k(int(target), int(emote_id), self.key, self.iv, self.region or "bd")
-                if self.online_writer and not self.online_writer.is_closing():
-                    self.online_writer.write(pkt); await self.online_writer.drain()
-                    await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Emote sent: {emote_name}")
-                else:
-                    await self._send_chat_reply(reply_id, chat_type, "[FF0000]Game connection is offline.")
+                self.online_writer.write(pkt)
+                await self.online_writer.drain()
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Emote sent: {emote_text}")
             except Exception as exc:
                 await self._send_chat_reply(reply_id, chat_type, f"[FF0000]Emote error: {str(exc)[:100]}")
         elif low.startswith("/evo "):
@@ -1542,6 +1626,41 @@ class BotInstance:
                 await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Evolution emote {parts[2]} sent.")
             except Exception as exc:
                 await self._send_chat_reply(reply_id, chat_type, f"[FF0000]Evo error: {str(exc)[:100]}")
+        elif low == "/evos" or low.startswith("/evos "):
+            if not self.key or not self.iv or not self.online_writer or self.online_writer.is_closing():
+                await self._send_chat_reply(reply_id, chat_type, "[FF0000]Game connection is not ready.")
+                return
+            targets = [str(sender_uid)]
+            for token in cmd.split()[1:]:
+                if token.isdigit() and len(token) >= 7 and token not in targets:
+                    targets.append(token)
+            if self._evo_cycle_task and not self._evo_cycle_task.done():
+                self._evo_cycle_task.cancel()
+                try:
+                    await self._evo_cycle_task
+                except asyncio.CancelledError:
+                    pass
+            async def _run_evo_cycle():
+                for emote_id in Nova.EVO_IDS:
+                    if not self.online_writer or self.online_writer.is_closing():
+                        break
+                    for target_uid in targets:
+                        packet = await Emote_k(int(target_uid), int(emote_id), self.key, self.iv, self.region or "bd")
+                        self.online_writer.write(packet)
+                        await self.online_writer.drain()
+                    await asyncio.sleep(1.0)
+            self._evo_cycle_task = asyncio.create_task(_run_evo_cycle())
+            await self._send_chat_reply(reply_id, chat_type, "[00FF00]Evo cycle started (one pass). Use /sevos to stop.")
+        elif low == "/sevos":
+            if self._evo_cycle_task and not self._evo_cycle_task.done():
+                self._evo_cycle_task.cancel()
+                try:
+                    await self._evo_cycle_task
+                except asyncio.CancelledError:
+                    pass
+                await self._send_chat_reply(reply_id, chat_type, "[00FF00]Evo cycle stopped.")
+            else:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]No evo cycle is running.")
         elif low.startswith("/animation"):
             anim_ids = {"1":914000002,"2":914000003,"3":914038001,"4":914039001,"5":914042001,"6":914044001,"7":914047001,"8":914047002,"9":914048001,"10":914050001,"11":914051001,"12":914053001}
             parts = cmd.split()

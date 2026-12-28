@@ -1284,6 +1284,8 @@ class BotInstance:
             help_sections = (
                 "[FFFF00]🎵  M U S I C  C O M M A N D S\n"
                 "[FFFFFF]/join <teamcode>       [FFFFFF]Join team\n"
+                "[FFFFFF]/5                    [FFFFFF]Create 5-player team\n"
+                "[FFFFFF]/6                    [FFFFFF]Create 6-player team\n"
                 "[FFFFFF]/search <song>        [FFFFFF]Search YouTube\n"
                 "[FFFFFF]/play [num]           [FFFFFF]Play / show playlist\n"
                 "[FFFFFF]/remove <num>         [FFFFFF]Remove song\n"
@@ -1459,6 +1461,58 @@ class BotInstance:
                 await self._send_chat_reply(reply_id, chat_type, str(result)[:1800] if ok else f"[FF0000]{str(result)[:500]}")
             except Exception as exc:
                 await self._send_chat_reply(reply_id, chat_type, f"[FF0000]Math API failed: {str(exc)[:180]}")
+        elif low in ("/5", "/6"):
+            mode_size = int(low[1])
+            if not self.key or not self.iv or not self.online_writer or self.online_writer.is_closing():
+                await self._send_chat_reply(reply_id, chat_type, "[FF0000]Game connection is not ready.")
+                return
+            if not sender_uid:
+                await self._send_chat_reply(reply_id, chat_type, "[FF0000]Could not identify the requesting player.")
+                return
+            try:
+                region = str(self.region or "BD").lower()
+                captain_uid = int(self.account_uid or sender_uid)
+                await self._send_chat_reply(reply_id, chat_type, f"[00FFFF]Creating a {mode_size}-player team...")
+
+                # Open a squad with the bot as captain, then set its capacity.
+                open_packet = await Nova.OpEnSq(self.key, self.iv, region)
+                self.online_writer.write(open_packet)
+                await self.online_writer.drain()
+                await asyncio.sleep(1.5)
+
+                size_packet = await Nova.cHSq(mode_size, captain_uid, self.key, self.iv, region)
+                self.online_writer.write(size_packet)
+                await self.online_writer.drain()
+                await asyncio.sleep(1.5)
+
+                # Invite the player who issued the command (retry for packet loss).
+                for attempt in range(3):
+                    invite_packet = await Nova.SEnd_InV(mode_size, sender_uid, self.key, self.iv, region)
+                    self.online_writer.write(invite_packet)
+                    await self.online_writer.drain()
+                    print(f"[{self.uid[:8]}] [TEAM{mode_size}] Invite attempt {attempt + 1} -> uid={sender_uid}")
+                    await asyncio.sleep(1.0)
+
+                await asyncio.sleep(1.0)
+
+                # Let the invited player become the squad leader.
+                if self.pgen:
+                    leave_packet = self.pgen.leave_squad(captain_uid)
+                else:
+                    leave_packet = Nova.ExitSq(captain_uid, self.key, self.iv)
+                self.online_writer.write(leave_packet)
+                await self.online_writer.drain()
+
+                await self._send_chat_reply(
+                    reply_id, chat_type,
+                    f"[00FF00]Success! {mode_size}-player team invitation sent to {sender_uid}."
+                )
+            except Exception as exc:
+                print(f"[{self.uid[:8]}] [TEAM{mode_size} ERROR] {exc}")
+                await self._send_chat_reply(
+                    reply_id, chat_type,
+                    f"[FF0000]/{mode_size} failed. Check the game connection and try again."
+                )
         elif low.startswith("/join"):
             tc = "".join(ch for ch in cmd[5:] if ch.isdigit())
             if not tc:

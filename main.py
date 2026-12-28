@@ -1282,82 +1282,107 @@ class BotInstance:
         low = cmd.lower()
         if low in ("/help", "/cmds", "?help"):
             help_sections = (
-                "[FFFF00]🎵  M U S I C  C O M M A N D S\n"
-                "[FFFFFF]/join <teamcode>       [FFFFFF]Join team\n"
-                "[FFFFFF]/5                    [FFFFFF]Create 5-player team\n"
-                "[FFFFFF]/6                    [FFFFFF]Create 6-player team\n"
-                "[FFFFFF]/search <song>        [FFFFFF]Search YouTube\n"
-                "[FFFFFF]/play [num]           [FFFFFF]Play / show playlist\n"
-                "[FFFFFF]/remove <num>         [FFFFFF]Remove song\n"
-                "[FFFFFF]/stop                 [FFFFFF]Stop music\n"
-                "[FFFFFF]/leave                [FFFFFF]Leave team\n"
-                "[FFFFFF]/status               [FFFFFF]Bot status\n"
-                "[FFFFFF]/say <text>           [FFFFFF]Speak in team voice\n"
-                "[FFFFFF]/volup or ++          [FFFFFF]Increase volume\n"
-                "[FFFFFF]/voldown or --        [FFFFFF]Decrease volume\n"
-                "[FFFFFF]/pause                [FFFFFF]Pause audio\n"
-                "[FFFFFF]/resume               [FFFFFF]Resume audio",
-                "[FFFFFF]🎮  E M O T E  C O M M A N D S\n"
-                "[FFFFFF]/e <emote>             [FFFFFF]Send named/numbered emote\n"
-                "[FFFFFF]/emote <name>          [FFFFFF]Emote command alias\n"
-                "[FFFFFF]/e <uid> <emote>       [FFFFFF]Send emote to player\n"
-                "[FFFFFF]/menu [page]           [FFFFFF]Browse emotes\n"
-                "[FFFFFF]/emotes [page]         [FFFFFF]Emote menu alias\n"
-                "[FFFFFF]/evo <uid> <num>       [FFFFFF]Send evolution emote\n"
-                "[FFFFFF]/evos                  [FFFFFF]Start evo cycle\n"
-                "[FFFFFF]/sevos                 [FFFFFF]Stop evo cycle",
-                "[FFFFFF]🎨  C O S M E T I C S\n"
-                "[FFFFFF]/sticker               [FFFFFF]Send random sticker\n"
-                "[FFFFFF]/title                 [FFFFFF]Show titles\n"
-                "[FFFFFF]/alltitles             [FFFFFF]Show all titles\n"
-                "[FFFFFF]/b <1-13>              [FFFFFF]Send bundle\n"
-                "[FFFFFF]/animation <1-12>      [FFFFFF]Send animation\n"
-                "[FFFFFF]/magic <code>          [FFFFFF]Magic bundle",
-                "[FFFFFF]🔍  P L A Y E R  &  G U I L D  A P I S\n"
-                "[FFFFFF]/info <uid>            [FFFFFF]Full player profile\n"
-                "[FFFFFF]/status <uid>          [FFFFFF]Live player status\n"
-                "[FFFFFF]/check <uid>           [FFFFFF]Check ban status\n"
-                "[FFFFFF]/ban <uid>             [FFFFFF]Ban status API\n"
-                "[FFFFFF]/guild <id> [region]   [FFFFFF]Guild information\n"
-                "[FFFFFF]/region <uid>          [FFFFFF]Player region",
-                "[FFFFFF]🌐  S O C I A L  &  U T I L I T Y\n"
-                "[FFFFFF]/ig <username>         [FFFFFF]Instagram profile info\n"
-                "[FFFFFF]/tt <username>         [FFFFFF]TikTok profile info\n"
-                "[FFFFFF]/yt <channel>          [FFFFFF]YouTube channel info\n"
-                "[FFFFFF]/ai <question>         [FFFFFF]Ask AI\n"
-                "[FFFFFF]/mth <expression>      [FFFFFF]Math calculator\n"
-                "[FFFFFF]/math <expression>     [FFFFFF]Math command alias",
-                "[FFFFFF]🎯  D A R E  &  C H A L L E N G E S\n"
-                "[FFFFFF]/dare                  [FFFFFF]Challenge in English\n"
-                "[FFFFFF]/dare bn               [FFFFFF]Challenge in Bengali\n"
-                "[FFFFFF]/dare hi               [FFFFFF]Challenge in Hindi\n"
-                "[FFFFFF]Each challenge includes penalty and difficulty.",
-                "[FFFFFF]😂  J O K E S  &  E N T E R T A I N M E N T\n"
-                "[FFFFFF]/joke                  [FFFFFF]Joke in English\n"
-                "[FFFFFF]/joke bn               [FFFFFF]Joke in Bengali\n"
-                "[FFFFFF]/joke hi               [FFFFFF]Joke in Hindi\n"
-                "[FFFFFF]/truth                 [FFFFFF]Truth question\n"
-                "[FFFFFF]/wyr                   [FFFFFF]Would you rather?\n"
-                "[FFFFFF]/quiz                  [FFFFFF]Quiz question\n"
-                "[FFFFFF]/roll                  [FFFFFF]Roll two dice\n"
-                "[FFFFFF]/zodiac                [FFFFFF]Random horoscope\n"
-                "[FFFFFF]/weather               [FFFFFF]Fun weather-style message",
-                "[FFFFFF]💌  N A M E  &  F U N\n"
-                "[FFFFFF]/love <name>            [FFFFFF]Love message\n"
-                "[FFFFFF]/gali <name>            [FFFFFF]Playful roast message\n"
-                "[FFFFFF]/rt <name>              [FFFFFF]Random message\n"
-                "[FFFFFF]/praisa <name>          [FFFFFF]Praise message\n"
-                "[FFFFFF]/later <name>           [FFFFFF]Later message\n"
-                "[FFFFFF]/sadlater <name>        [FFFFFF]Sad farewell message\n"
-                "[FFFFFF]/luck <name>            [FFFFFF]Fortune-style message",
-                "[FFFFFF]📨  R E Q U E S T  C O M M A N D S\n"
-                "[FFFFFF]/s1 <uid>  /s2 <uid>  /s3 <uid>\n"
-                "[FFFFFF]/s4 <uid>  /s5 <uid>  /spm <uid>\n"
-                "[FFFFFF]Requests: /s1 <uid> /s2 <uid> /s3 <uid>\n"
-                "[FFFFFF]/s4 <uid> /s5 <uid> /spm <uid>",
+                """[FFD700]━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       ✦  D I A B L O  B O T  ✦
+          COMMAND CENTER
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+[FFFFFF]🎮  E M O T E  S Y S T E M
+[FFD700]╭────────────────────────────
+[FFFFFF]│ /e <emote>              ➜ Send emote
+[FFFFFF]│ /emote <name>           ➜ Emote alias
+[FFFFFF]│ /e <uid> <emote>        ➜ Target player
+[FFFFFF]│ /menu [page]            ➜ Browse emotes
+[FFFFFF]│ /emotes [page]          ➜ Menu alias
+[FFFFFF]│ /evo <uid> <num>        ➜ Evolution emote
+[FFFFFF]│ /evos                   ➜ Start evo cycle
+[FFFFFF]│ /sevos                  ➜ Stop evo cycle
+[FFD700]╰────────────────────────────""",
+                """[FFFFFF]🎵  M U S I C  S Y S T E M
+[FFD700]╭────────────────────────────
+[FFFFFF]│ /join <teamcode>        ➜ Join team
+[FFFFFF]│ /search <song>          ➜ Search YouTube
+[FFFFFF]│ /play [num]             ➜ Play / playlist
+[FFFFFF]│ /remove <num>           ➜ Remove song
+[FFFFFF]│ /stop                   ➜ Stop music
+[FFFFFF]│ /leave                  ➜ Leave team
+[FFFFFF]│ /status                 ➜ Bot status
+[FFFFFF]│ /say <text>             ➜ Team voice message
+[FFFFFF]│ /volup or ++            ➜ Increase volume
+[FFFFFF]│ /voldown or --          ➜ Decrease volume
+[FFFFFF]│ /pause                  ➜ Pause audio
+[FFFFFF]│ /resume                 ➜ Resume audio
+[FFD700]╰────────────────────────────""",
+                """[FFFFFF]🎨  C O S M E T I C  S Y S T E M
+[FFD700]╭────────────────────────────
+[FFFFFF]│ /sticker                ➜ Random sticker
+[FFFFFF]│ /title                  ➜ Show titles
+[FFFFFF]│ /alltitles              ➜ All titles
+[FFFFFF]│ /b <1-13>               ➜ Send bundle
+[FFFFFF]│ /animation <1-12>       ➜ Send animation
+[FFFFFF]│ /magic <code>           ➜ Magic bundle
+[FFD700]╰────────────────────────────""",
+                """[FFFFFF]🎯  D A R E  &  C H A L L E N G E S
+[FFD700]╭────────────────────────────
+[FFFFFF]│ /dare                   ➜ English challenge
+[FFFFFF]│ /dare bn                ➜ Bengali challenge
+[FFFFFF]│ /dare hi                ➜ Hindi challenge
+[FFD700]╰────────────────────────────
+[AAAAAA]   Each challenge includes penalty & difficulty.""",
+                """[FFFFFF]🌐  S O C I A L  &  U T I L I T Y
+[FFD700]╭────────────────────────────
+[FFFFFF]│ /ig <username>          ➜ Instagram profile
+[FFFFFF]│ /tt <username>          ➜ TikTok profile
+[FFFFFF]│ /yt <channel>           ➜ YouTube channel
+[FFFFFF]│ /ai <question>          ➜ Ask AI
+[FFFFFF]│ /mth <expression>       ➜ Math calculator
+[FFFFFF]│ /math <expression>      ➜ Math alias
+[FFD700]╰────────────────────────────""",
+                """[FFFFFF]😂  J O K E S  &  E N T E R T A I N M E N T
+[FFD700]╭────────────────────────────
+[FFFFFF]│ /joke                   ➜ English joke
+[FFFFFF]│ /joke bn                ➜ Bengali joke
+[FFFFFF]│ /joke hi                ➜ Hindi joke
+[FFFFFF]│ /truth                  ➜ Truth question
+[FFFFFF]│ /wyr                    ➜ Would you rather?
+[FFFFFF]│ /quiz                   ➜ Quiz question
+[FFFFFF]│ /roll                   ➜ Roll two dice
+[FFFFFF]│ /zodiac                 ➜ Random horoscope
+[FFFFFF]│ /weather                ➜ Fun weather message
+[FFD700]╰────────────────────────────
+[AAAAAA]   Weather messages are not live data.""",
+                """[FFFFFF]💌  N A M E  &  F U N  C O M M A N D S
+[FFD700]╭────────────────────────────
+[FFFFFF]│ /love <name>            ➜ Love message
+[FFFFFF]│ /gali <name>            ➜ Playful roast
+[FFFFFF]│ /rt <name>              ➜ Random message
+[FFFFFF]│ /praisa <name>          ➜ Praise message
+[FFFFFF]│ /later <name>           ➜ Later message
+[FFFFFF]│ /sadlater <name>        ➜ Sad farewell
+[FFFFFF]│ /luck <name>            ➜ Fortune-style message
+[FFD700]╰────────────────────────────""",
+                """[FFFFFF]🔍  P L A Y E R  &  G U I L D  A P I S
+[FFD700]╭────────────────────────────
+[FFFFFF]│ /info <uid>             ➜ Full player profile
+[FFFFFF]│ /status <uid>           ➜ Live player status
+[FFFFFF]│ /check <uid>            ➜ Check ban status
+[FFFFFF]│ /ban <uid>              ➜ Ban status API
+[FFFFFF]│ /guild <id> [region]    ➜ Guild information
+[FFFFFF]│ /region <uid>           ➜ Player region
+[FFD700]╰────────────────────────────""",
+                """[FFFFFF]📨  R E Q U E S T  C O M M A N D S
+[FFD700]╭────────────────────────────
+[FFFFFF]│ /s1 <uid>  /s2 <uid>  /s3 <uid>
+[FFFFFF]│ /s4 <uid>  /s5 <uid>  /spm <uid>
+[FFD700]╰────────────────────────────""",
+                """[FFD700]━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       ⚡ POWERED BY DIABLO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━"""
             )
-            for section in help_sections:
+            for index, section in enumerate(help_sections):
                 await self._send_chat_reply(reply_id, chat_type, section)
+                if index < len(help_sections) - 1:
+                    await asyncio.sleep(0.5)
             if not self.has_played_welcome:
                 await self._play_welcome_voice()
         elif low == "/say" or low.startswith("/say "):

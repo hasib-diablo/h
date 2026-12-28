@@ -1451,6 +1451,7 @@ class BotInstance:
             if not expression:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /mth <expression> or /math <expression>")
                 return
+            await self._send_chat_reply(reply_id, chat_type, "[00D1FF]Solving math expression...")
             try:
                 ok, result = await Nova.get_math_result_api(expression)
                 await self._send_chat_reply(reply_id, chat_type, str(result)[:1800] if ok else f"[FF0000]{str(result)[:500]}")
@@ -1608,6 +1609,7 @@ class BotInstance:
             if not self.key or not self.iv or not self.online_writer or self.online_writer.is_closing():
                 await self._send_chat_reply(reply_id, chat_type, "[FF0000]Game connection is offline or not ready.")
                 return
+            await self._send_chat_reply(reply_id, chat_type, "[00D1FF]Sending emote...")
             try:
                 pkt = await Emote_k(int(target), int(emote_id), self.key, self.iv, self.region or "bd")
                 self.online_writer.write(pkt)
@@ -1620,6 +1622,7 @@ class BotInstance:
             if len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit() or int(parts[2]) not in Nova.EMOTE_MAP:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /evo <uid> <1-21>")
                 return
+            await self._send_chat_reply(reply_id, chat_type, "[00D1FF]Sending evolution emote...")
             try:
                 pkt = await Emote_k(int(parts[1]), int(Nova.EMOTE_MAP[int(parts[2])]), self.key, self.iv, self.region or "bd")
                 self.online_writer.write(pkt); await self.online_writer.drain()
@@ -1649,6 +1652,7 @@ class BotInstance:
                         self.online_writer.write(packet)
                         await self.online_writer.drain()
                     await asyncio.sleep(1.0)
+            await self._send_chat_reply(reply_id, chat_type, "[00D1FF]Starting evo cycle...")
             self._evo_cycle_task = asyncio.create_task(_run_evo_cycle())
             await self._send_chat_reply(reply_id, chat_type, "[00FF00]Evo cycle started (one pass). Use /sevos to stop.")
         elif low == "/sevos":
@@ -1667,6 +1671,7 @@ class BotInstance:
             if len(parts) != 2 or parts[1] not in anim_ids:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /animation <1-12>")
                 return
+            await self._send_chat_reply(reply_id, chat_type, "[00D1FF]Sending animation...")
             pkt = await Nova.animation_packet(anim_ids[parts[1]], self.key, self.iv)
             self.online_writer.write(pkt); await self.online_writer.drain()
             await self._send_chat_reply(reply_id, chat_type, "[00FF00]Animation sent.")
@@ -1677,6 +1682,7 @@ class BotInstance:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /b <1-13>")
                 return
             bid = bundle_ids[parts[1]]
+            await self._send_chat_reply(reply_id, chat_type, "[00D1FF]Sending bundle...")
             for pkt in (await Nova.animation_packet(bid, self.key, self.iv), await Nova.Look_Changer(bid, self.key, self.iv, look_type=1, region=self.region or "bd")):
                 self.online_writer.write(pkt); await self.online_writer.drain()
             await self._send_chat_reply(reply_id, chat_type, "[00FF00]Bundle packet sent.")

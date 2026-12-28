@@ -119,36 +119,52 @@ def api_register():
         return jsonify(status="error", message="That username is already taken."), 409
     return jsonify(status="success")
 
+def render_safe_original_template(template_name, page_title):
+    """Render the user's original design without executing legacy control scripts."""
+    html = render_template(template_name)
+    # Keep Tailwind's stylesheet generator; remove legacy scripts that call
+    # unimplemented game-control, credential, broadcast, and server-file APIs.
+    html = re.sub(
+        r'<script(?![^>]*src=["\\']https://cdn\\.tailwindcss\\.com["\\'])[^>]*>.*?</script>',
+        '',
+        html,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    # Make all remaining controls inert; this is a visual/template integration.
+    html = re.sub(r'<(button|input|select|textarea)(\\s|>)',
+                  lambda m: '<' + m.group(1) + ' disabled ' + m.group(2),
+                  html, flags=re.IGNORECASE)
+    notice = (
+        '<div style="position:sticky;top:0;z-index:99999;padding:10px 16px;'
+        'background:#24152f;color:#f3e8ff;border-bottom:1px solid #a855f7;'
+        'font:14px system-ui;text-align:center">'
+        + page_title +
+        ' · Preview mode: legacy game-control, credential, and file-edit actions are disabled. '
+        '<a href="/logout" style="color:#e9d5ff;text-decoration:underline;margin-left:12px">Sign out</a>'
+        '</div>'
+    )
+    html = re.sub(r'(<body[^>]*>)', r'\\1' + notice, html, count=1, flags=re.IGNORECASE)
+    extra_css = (
+        '<style>#uid,#pw,#adm-pw,#file-workspace{display:none!important}'
+        '#file-explorer-toggle{display:none!important}'
+        'button[disabled],input[disabled],select[disabled],textarea[disabled]{'
+        'opacity:.55!important;cursor:not-allowed!important}</style>'
+    )
+    html = html.replace('</head>', extra_css + '</head>', 1)
+    return html
+
+
 @app.get("/dashboard")
 @login_required
 def dashboard():
-    user = current_user()
-    return render_template_string_safe_dashboard(user)
+    return render_safe_original_template("index.html", "DIABLO dashboard")
 
-def render_template_string_safe_dashboard(user):
-    # Keep this account portal read-only; do not expose game-control operations.
-    from flask import render_template_string
-    return render_template_string("""<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Workspace</title>
-    <style>body{margin:0;background:#0b0911;color:#f8f5ff;font:16px system-ui;display:grid;place-items:center;min-height:100vh}
-    main{width:min(520px,calc(100% - 40px));padding:28px;background:#171020;border:1px solid #49315e;border-radius:18px}
-    a,button{color:#ddd;background:#34204a;border:0;border-radius:8px;padding:10px 14px;text-decoration:none}</style></head>
-    <body><main><h1>Personal workspace</h1><p>Signed in as <b>{{ user.username }}</b>.</p>
-    <p>Website account session is active. Game-account credentials and game-control actions are not handled here.</p>
-    <a href="/logout">Sign out</a></main></body></html>""", user=user)
 
 @app.get("/admin")
 @admin_required
 def admin():
-    with db() as con:
-        users = con.execute("SELECT id,username,role,created_at FROM users ORDER BY id").fetchall()
-    from flask import render_template_string
-    return render_template_string("""<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin</title>
-    <style>body{margin:0;padding:24px;background:#0b0911;color:#f8f5ff;font:15px system-ui}main{max-width:850px;margin:auto}
-    table{width:100%;border-collapse:collapse;background:#171020}td,th{padding:12px;border-bottom:1px solid #49315e;text-align:left}a{color:#c4b5fd}</style></head>
-    <body><main><h1>Website user administration</h1><p>Admin: {{ current_user().username }} · <a href="/logout">Sign out</a></p>
-    <table><tr><th>ID</th><th>Username</th><th>Role</th><th>Created</th></tr>
-    {% for u in users %}<tr><td>{{u.id}}</td><td>{{u.username}}</td><td>{{u.role}}</td><td>{{u.created_at}}</td></tr>{% endfor %}
-    </table><p>This panel manages website accounts only. Server files, game credentials and game-control actions are not exposed.</p></main></body></html>""", users=users)
+    return render_safe_original_template("admin.html", "DIABLO admin panel")
+
 
 @app.get("/logout")
 def logout():

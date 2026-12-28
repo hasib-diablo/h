@@ -46,6 +46,13 @@ def init_db():
                 con.execute("INSERT INTO users(username,password_hash,role) VALUES(?,?,?)",
                             (admin, generate_password_hash(password), "admin"))
 
+
+        con.execute("""CREATE TABLE IF NOT EXISTS user_profiles (
+            user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            account_uid TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
+
 def current_user():
     uid = session.get("user_id")
     if not uid:
@@ -162,6 +169,58 @@ def render_safe_original_template(template_name, page_title):
     )
     html = html.replace('</head>', extra_css + '</head>', 1)
     return html
+
+
+
+@app.get("/api/me")
+@login_required
+def api_me():
+    user = current_user()
+    with db() as con:
+        profile = con.execute(
+            "SELECT account_uid FROM user_profiles WHERE user_id=?", (user["id"],)
+        ).fetchone()
+    return jsonify(status="success",
+                   user={"id": user["id"], "username": user["username"], "role": user["role"]},
+                   account={"uid": profile["account_uid"] if profile else ""})
+
+
+@app.route("/api/account", methods=["GET", "POST"])
+@login_required
+def api_account():
+    user = current_user()
+    if request.method == "GET":
+        with db() as con:
+            row = con.execute(
+                "SELECT account_uid FROM user_profiles WHERE user_id=?", (user["id"],)
+            ).fetchone()
+        return jsonify(status="success", account={"uid": row["account_uid"] if row else ""})
+
+    data = request.get_json(silent=True) or {}
+    account_uid = str(data.get("uid", "")).strip()
+    if len(account_uid) > 64 or (account_uid and not re.fullmatch(r"[A-Za-z0-9_-]+", account_uid)):
+        return jsonify(status="error", message="Invalid account UID."), 400
+    with db() as con:
+        con.execute("""
+            INSERT INTO user_profiles(user_id,account_uid,updated_at)
+            VALUES(?,?,CURRENT_TIMESTAMP)
+            ON CONFLICT(user_id) DO UPDATE SET
+                account_uid=excluded.account_uid, updated_at=CURRENT_TIMESTAMP
+        """, (user["id"], account_uid))
+    return jsonify(status="success", message="Your account profile was saved.")
+
+
+@app.get("/api/admin/users")
+@admin_required
+def api_admin_users():
+    with db() as con:
+        rows = con.execute("""
+            SELECT u.id,u.username,u.role,u.created_at,
+                   COALESCE(p.account_uid,'') AS account_uid
+            FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id
+            ORDER BY u.id DESC LIMIT 200
+        """).fetchall()
+    return jsonify(status="success", users=[dict(row) for row in rows])
 
 
 @app.get("/dashboard")

@@ -1,3 +1,0 @@
-# Keep real bot credentials out of Git.
-# Add one account per line: UID:PASSWORD
-# Or use bot_uid=UID and bot_password=PASSWORD

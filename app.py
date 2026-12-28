@@ -9,6 +9,7 @@ import hashlib
 import secrets
 import threading
 import subprocess
+import shutil
 from pathlib import Path
 from functools import wraps
 

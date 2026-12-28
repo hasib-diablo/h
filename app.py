@@ -383,6 +383,22 @@ def admin_credit():
             con.execute("UPDATE users SET credits=MAX(0,credits+?) WHERE id=? AND role!='admin'",(amount,uid))
             con.commit()
         return jsonify(status="success",message="Credits updated")
+    if action == "assign_bot":
+        try: target_id = int(data.get("user_id", 0))
+        except (TypeError, ValueError): return jsonify(status="error", message="Invalid user"), 400
+        bot_uid = str(data.get("uid", "")).strip()
+        bot_password = str(data.get("password", ""))
+        if not bot_uid or not bot_password or len(bot_uid) > 64 or len(bot_password) > 256:
+            return jsonify(status="error", message="Valid UID and password are required"), 400
+        with db() as con:
+            target = con.execute("SELECT id FROM users WHERE id=? AND role!='admin'", (target_id,)).fetchone()
+        if not target: return jsonify(status="error", message="User not found"), 404
+        account = user_dir(target_id) / "bot.txt"
+        account.write_text(f"bot_uid={bot_uid}\\nbot_password={bot_password}\\n", encoding="utf-8")
+        try: os.chmod(account, 0o600)
+        except OSError: pass
+        log_event(target_id, "A private bot account was assigned by an administrator.")
+        return jsonify(status="success", message="Private bot account assigned; password will not be displayed.")
     if action == "reset_password":
         uid, pw = int(data.get("user_id",0)), str(data.get("new_password",""))
         if not 8 <= len(pw) <= 128: return jsonify(status="error",message="Password must be 8–128 characters"),400

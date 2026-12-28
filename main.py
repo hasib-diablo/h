@@ -1744,14 +1744,25 @@ class BotInstance:
                 except asyncio.CancelledError:
                     pass
             async def _run_evo_cycle():
-                for emote_id in Nova.EVO_IDS:
-                    if not self.online_writer or self.online_writer.is_closing():
-                        break
-                    for target_uid in targets:
-                        packet = await Emote_k(int(target_uid), int(emote_id), self.key, self.iv, self.region or "bd")
-                        self.online_writer.write(packet)
-                        await self.online_writer.drain()
-                    await asyncio.sleep(1.0)
+                sent = 0
+                try:
+                    for emote_id in Nova.EVO_IDS:
+                        if not self.online_writer or self.online_writer.is_closing():
+                            raise ConnectionError("Game connection closed during evo cycle")
+                        for target_uid in targets:
+                            packet = await Emote_k(int(target_uid), int(emote_id), self.key, self.iv, self.region or "bd")
+                            if not self.online_writer or self.online_writer.is_closing():
+                                raise ConnectionError("Game connection closed before packet send")
+                            self.online_writer.write(packet)
+                            await self.online_writer.drain()
+                            sent += 1
+                        await asyncio.sleep(1.0)
+                    await self._send_chat_reply(reply_id, chat_type, f"[00FF00]SUCCESS: Evo cycle completed. {sent} emote packet(s) sent.")
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    await self._send_chat_reply(reply_id, chat_type, f"[FF0000]FAILED: Evo cycle stopped after {sent} packet(s). {str(exc)[:100]}")
+                    raise
             await self._send_chat_reply(reply_id, chat_type, "[00D1FF]Starting evo cycle...")
             self._evo_cycle_task = asyncio.create_task(_run_evo_cycle())
             await self._send_chat_reply(reply_id, chat_type, "[00FF00]Evo cycle started (one pass). Use /sevos to stop.")

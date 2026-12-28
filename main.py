@@ -2207,39 +2207,19 @@ class AccountManager:
         return {"success": success, "message": msg}
 
 
-#Flask API.
-app = Flask(__name__)
-manager = None
-loop = None
-
-def run_async(coro):
-    future = asyncio.run_coroutine_threadsafe(coro, loop)
-    return future.result()
-
-@app.route('/join', methods=['GET'])
-def join_endpoint():
-    team_code = request.args.get('tc')
-    if not team_code or not team_code.isdigit():
-        return jsonify({"success": False, "message": "Missing or invalid tc parameter"}), 400
-    result = run_async(manager.invite_and_host(team_code))
-    return jsonify(result)
-
-@app.route('/status', methods=['GET'])
-def status_endpoint():
-    return jsonify(manager.status())
-
-def start_flask():
-    app.run(host='0.0.0.0', port=8080, debug=False, use_reloader=False)
-
-
-if __name__ == "__main__":
+# Engine entry point. The Flask web application lives in app.py.
+def run_engine():
+    global loop, manager
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
-    manager = AccountManager("bot.txt")
+    manager = AccountManager(os.getenv("BOT_ACCOUNTS_FILE", "bot.txt"))
     loop.run_until_complete(manager.start_all())
-    threading.Thread(target=start_flask, daemon=True).start()
     try:
         loop.run_forever()
     except KeyboardInterrupt:
         for bot in manager.bots:
             loop.run_until_complete(bot.close())
+
+
+if __name__ == "__main__":
+    run_engine()

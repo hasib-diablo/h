@@ -14,11 +14,14 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from flask import Flask, jsonify, render_template, request, redirect, session, url_for, abort
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.getenv("WEB_DATABASE", os.path.join(ROOT, "web_users.sqlite3"))
+DB_PATH = os.getenv("WEB_DATABASE") or ("/data/web_users.sqlite3" if os.path.isdir("/data") and os.access("/data", os.W_OK) else os.path.join(ROOT, "web_users.sqlite3"))
 app = Flask(__name__, template_folder=os.path.join(ROOT, "templates"))
-app.secret_key = os.getenv("WEB_SECRET") or secrets.token_hex(32)
+WEB_SECRET = os.getenv("WEB_SECRET")
+if not WEB_SECRET and os.getenv("RAILWAY_ENVIRONMENT"):
+    raise RuntimeError("WEB_SECRET must be configured in Railway variables.")
+app.secret_key = WEB_SECRET or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
-                  SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "0") == "1",
+                  SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "1" if os.getenv("RAILWAY_ENVIRONMENT") else "0") == "1",
                   PERMANENT_SESSION_LIFETIME=60 * 60 * 12)
 
 def db():
@@ -81,6 +84,13 @@ def login():
     if current_user():
         return redirect(url_for("home"))
     return render_template("login.html")
+
+@app.get("/admin-login")
+def admin_login():
+    user = current_user()
+    if user and user["role"] == "admin":
+        return redirect(url_for("admin"))
+    return render_template("admin_login.html")
 
 @app.get("/register")
 def register():
@@ -166,6 +176,22 @@ def admin():
     return render_safe_original_template("admin.html", "DIABLO admin panel")
 
 
+@app.post("/api/admin")
+def admin_auth():
+    data = request.get_json(silent=True) or {}
+    if data.get("action") != "login":
+        return jsonify(status="error", message="Unsupported action."), 400
+    username = str(data.get("username", "")).strip()
+    password = str(data.get("password", ""))
+    with db() as con:
+        row = con.execute("SELECT id,password_hash,role FROM users WHERE username=?", (username,)).fetchone()
+    if not row or row["role"] != "admin" or not check_password_hash(row["password_hash"], password):
+        return jsonify(status="error", message="Invalid administrator credentials."), 401
+    session.clear()
+    session["user_id"] = row["id"]
+    session.permanent = True
+    return jsonify(status="success")
+
 @app.get("/logout")
 def logout():
     session.clear()
@@ -175,7 +201,8 @@ def logout():
 def health():
     return jsonify(ok=True, service="website-account-portal")
 
+init_db()
+
 if __name__ == "__main__":
-    init_db()
     app.run(host="0.0.0.0",
             port=int(os.getenv("PORT", os.getenv("WEB_PORT", "8081"))), debug=False)

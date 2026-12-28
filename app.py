@@ -150,6 +150,15 @@ def start_worker(uid, name, game_uid, password):
     if not game_uid or not password:
         raise ValueError("Enter your own game UID and password")
     folder = user_dir(uid)
+    # Each worker runs with its own user directory as cwd. Copy shared, read-only
+    # emote configuration files there so relative JSON loads in main.py keep working.
+    for config_name in ("DIABLO_EmoteVault.json", "DIABLO_EmoteMenu.json"):
+        source_config = ROOT / config_name
+        target_config = folder / config_name
+        if source_config.is_file():
+            shutil.copy2(source_config, target_config)
+        elif not target_config.is_file():
+            raise RuntimeError(f"Required configuration file is missing: {config_name}")
     account_file = folder / "bot.txt"
     account_file.write_text(f"bot_uid={game_uid.strip()}\nbot_password={password}\n", encoding="utf-8")
     try: os.chmod(account_file, 0o600)

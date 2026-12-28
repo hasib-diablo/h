@@ -1293,7 +1293,8 @@ class BotInstance:
                 "[FFFFFF]/say <text>           [FFFFFF]Speak in team voice\n"
                 "[FFFFFF]/volup or ++          [FFFFFF]Increase volume\n"
                 "[FFFFFF]/voldown or --        [FFFFFF]Decrease volume\n"
-                "[FFFFFF]/pause                [FFFFFF]Pause / resume audio",
+                "[FFFFFF]/pause                [FFFFFF]Pause audio\n"
+                "[FFFFFF]/resume               [FFFFFF]Resume audio",
                 "[FFFFFF]🎮  E M O T E  C O M M A N D S\n"
                 "[FFFFFF]/e <emote>             [FFFFFF]Send named/numbered emote\n"
                 "[FFFFFF]/emote <name>          [FFFFFF]Emote command alias\n"
@@ -1550,10 +1551,20 @@ class BotInstance:
             udp = self._active_voice_client
             if udp is None or not getattr(udp, "is_running", False):
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]No active Team Voice audio session.")
+            elif getattr(udp, "paused", False):
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Audio is already paused. Use /resume to continue.")
             else:
-                udp.paused = not getattr(udp, "paused", False)
-                state = "Paused" if udp.paused else "Resumed"
-                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{state} audio. Send /pause to toggle.")
+                udp.paused = True
+                await self._send_chat_reply(reply_id, chat_type, "[00FF00]⏸️ Audio paused successfully! Use /resume to continue.")
+        elif low == "/resume":
+            udp = self._active_voice_client
+            if udp is None or not getattr(udp, "is_running", False):
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]No active Team Voice audio session.")
+            elif not getattr(udp, "paused", False):
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Audio is already running.")
+            else:
+                udp.paused = False
+                await self._send_chat_reply(reply_id, chat_type, "[00FF00]✅ Audio resumed successfully!");
         elif low == "/leave":
             await self._stop_voice_session()
             self.busy = False

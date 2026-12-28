@@ -2117,19 +2117,59 @@ class BotInstance:
 
 #AccountManager
 class AccountManager:
-    def __init__(self, accounts_file: str = "accounts.txt"):
+    def __init__(self, accounts_file: str = "bot.txt"):
         self.bots: List[BotInstance] = []
         self._rr_index = 0  # round-robin index
         self.load_accounts(accounts_file)
 
     def load_accounts(self, filename: str):
-        if not os.path.exists(filename): return
-        with open(filename, 'r') as f:
-            for line in f:
-                line = line.strip()
-                if not line or ':' not in line: continue
-                uid, pw = line.split(':', 1)
-                self.bots.append(BotInstance(uid.strip(), pw.strip()))
+        """Load bot accounts from bot.txt.
+
+        Supported formats:
+          UID:PASSWORD                 (one account per line)
+          bot_uid=UID                  (single-account config)
+          bot_password=PASSWORD
+        Environment variables BOT_UID/BOT_PASSWORD take precedence over
+        the matching bot.txt key/value settings. Keep bot.txt private and
+        out of public version control when it contains real credentials.
+        """
+        if not os.path.exists(filename):
+            print(f"[Manager] Account file not found: {filename}")
+            return
+
+        file_uid = ""
+        file_password = ""
+        pairs = []
+        with open(filename, "r", encoding="utf-8") as f:
+            for raw_line in f:
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.lower().startswith("bot_uid="):
+                    file_uid = line.split("=", 1)[1].strip()
+                    continue
+                if line.lower().startswith("bot_password="):
+                    file_password = line.split("=", 1)[1].strip()
+                    continue
+                if ":" in line:
+                    uid, password = line.split(":", 1)
+                    uid, password = uid.strip(), password.strip()
+                    if uid and password:
+                        pairs.append((uid, password))
+
+        env_uid = os.getenv("BOT_UID", "").strip()
+        env_password = os.getenv("BOT_PASSWORD", "").strip()
+        config_uid = env_uid or file_uid
+        config_password = env_password or file_password
+        if config_uid and config_password:
+            pairs.append((config_uid, config_password))
+
+        seen = set()
+        for uid, password in pairs:
+            if uid not in seen:
+                self.bots.append(BotInstance(uid, password))
+                seen.add(uid)
+        print(f"[Manager] Loaded {len(self.bots)} account(s) from {filename}")
 
     async def start_all(self):
         tasks = [bot.start() for bot in self.bots]
@@ -2195,7 +2235,7 @@ def start_flask():
 if __name__ == "__main__":
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
-    manager = AccountManager("accounts.txt")
+    manager = AccountManager("bot.txt")
     loop.run_until_complete(manager.start_all())
     threading.Thread(target=start_flask, daemon=True).start()
     try:

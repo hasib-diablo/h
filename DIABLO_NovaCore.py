@@ -435,6 +435,36 @@ async def send_welcome(chat_code, key, iv, delay=None):
     await asyncio.sleep(WELCOME_DELAY if delay is None else delay)
     await safe_send_message(0, WELCOME_TEXT, None, chat_code, key, iv)
 
+# Personalized greeting when a player joins the squad/group.
+JOIN_GREETED = {}
+
+async def send_join_greeting(player_uid, chat_code, key, iv):
+    try:
+        uid = str(player_uid)
+        greeting_key = (str(chat_code), uid)
+        now = time.time()
+        last = JOIN_GREETED.get(greeting_key)
+        if last and now - last < WELCOME_COOLDOWN:
+            return
+
+        ok, data = await asyncio.wait_for(get_player_info(uid), timeout=14)
+        nickname = None
+        if ok and isinstance(data, dict):
+            nickname = _find_player_field(data, ("nickname", "name", "player_name"))
+        nickname = " ".join(str(nickname or "Player").split())[:32]
+        JOIN_GREETED[greeting_key] = now
+        await asyncio.sleep(0.5)
+        await safe_send_message(
+            0,
+            f"[B][C][00FF00]Hello {nickname}! How are you?",
+            None,
+            chat_code,
+            key,
+            iv
+        )
+    except Exception as exc:
+        print(f"[WELCOME] Personalized greeting failed for {player_uid}: {exc}")
+
 # ═══════════════════════════════════════════════════════════════
 # ⭐ CLAN AUTO MESSAGE ⭐
 # ═══════════════════════════════════════════════════════════════
@@ -2211,6 +2241,7 @@ async def TcPOnLine(ip, port, key, iv, AutHToKen, reconnect_delay=0.5):
                         INV_JOIN = await AutH_Chat(3, uid_g, chat_code, key, iv)
                         await SEndPacKeT(whisper_writer, online_writer, 'ChaT', INV_JOIN)
                         asyncio.create_task(send_welcome(uid_g, key, iv))
+                        asyncio.create_task(send_join_greeting(uid_g, chat_code, key, iv))
                         
                         # ⭐ DEVIL Banner on Join ⭐
                         try:

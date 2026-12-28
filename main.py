@@ -1150,7 +1150,7 @@ class BotInstance:
             await self.chat_writer.drain()
             self.current_team_chat_id = str(raw_team_id)
             print(f"[{self.uid[:8]}] [CHAT] Team chat subscribed (owner={owner_uid} team={raw_team_id})")
-            await self._send_chat_reply(owner_uid, 0, "[00FF00]Bot successfully connected with team chat & voice chat")
+            await self._send_chat_reply(owner_uid, 0, "[00FF00]Welcome to DIABLO's Premium TCP Bot\n[FFFFFF]YouTube: diablo_updates\n[FFFFFF]Telegram: diablo_apis\n[FFFFFF]TikTok: diablo_apis")
         except Exception as e:
             print(f"[{self.uid[:8]}] [TEAM CHAT AUTH ERROR] {e}")
 

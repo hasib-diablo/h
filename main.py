@@ -808,6 +808,7 @@ class BotInstance:
         self.has_played_welcome = False
         self.volume = 1.0
         self._evo_cycle_task = None
+        self._lag_prank_task = None
 
     def _send_online_packet_threadsafe(self, pkt: bytes):
         if self._main_loop and self.online_writer and not self.online_writer.is_closing():
@@ -1642,6 +1643,27 @@ class BotInstance:
         elif low == "/wyr":
             prompts = ["Would you rather explore space or the deep ocean?","Would you rather master every instrument or every language?","Would you rather travel to the past or the future?","Would you rather have unlimited books or unlimited music?"]
             await self._send_chat_reply(reply_id, chat_type, "[00D1FF]🤔 WOULD YOU RATHER?\n" + random.choice(prompts))
+        elif low.startswith("/lag"):
+            parts = cmd.strip().split()
+            if len(parts) != 2 or not parts[1].isdigit():
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /lag <tc>")
+                return
+            if self._lag_prank_task and not self._lag_prank_task.done():
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]A lag prank is already running.")
+                return
+            team_code = parts[1]
+            async def _run_lag_prank():
+                stages = [
+                    "[FF5555]⚠️ Connection unstable... (prank)",
+                    f"[FFAA00]Reconnecting to team {team_code}... (fake)",
+                    "[FF5555]⚠️ Network delay detected... (fake)",
+                    "[00FF00]😂 Lag prank finished! No real packets were spammed.",
+                ]
+                for index, message in enumerate(stages):
+                    if index:
+                        await asyncio.sleep(15)
+                    await self._send_chat_reply(reply_id, chat_type, message)
+            self._lag_prank_task = asyncio.create_task(_run_lag_prank())
         elif low == "/menu" or low.startswith(("/menu ", "/emotes", "/emote-menu")):
             parts = cmd.split(maxsplit=1)
             if len(parts) > 1 and not parts[1].strip().isdigit():

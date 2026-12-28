@@ -125,13 +125,13 @@ def render_safe_original_template(template_name, page_title):
     # Keep Tailwind's stylesheet generator; remove legacy scripts that call
     # unimplemented game-control, credential, broadcast, and server-file APIs.
     html = re.sub(
-        r"<script(?![^>]*src=['\\"]https://cdn\\.tailwindcss\\.com['\\"])[^>]*>.*?</script>",
+        r"<script(?![^>]*tailwindcss)[^>]*>.*?</script>",
         '',
         html,
         flags=re.IGNORECASE | re.DOTALL,
     )
     # Make all remaining controls inert; this is a visual/template integration.
-    html = re.sub(r"<(button|input|select|textarea)(\\s|>)",
+    html = re.sub(r"<(button|input|select|textarea)(\s|>)",
                   lambda m: '<' + m.group(1) + ' disabled ' + m.group(2),
                   html, flags=re.IGNORECASE)
     notice = (
@@ -143,7 +143,7 @@ def render_safe_original_template(template_name, page_title):
         '<a href="/logout" style="color:#e9d5ff;text-decoration:underline;margin-left:12px">Sign out</a>'
         '</div>'
     )
-    html = re.sub(r'(<body[^>]*>)', r"\\1" + notice, html, count=1, flags=re.IGNORECASE)
+    html = re.sub(r'(<body[^>]*>)', r"\1" + notice, html, count=1, flags=re.IGNORECASE)
     extra_css = (
         '<style>#uid,#pw,#adm-pw,#file-workspace{display:none!important}'
         '#file-explorer-toggle{display:none!important}'

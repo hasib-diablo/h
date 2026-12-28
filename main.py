@@ -1594,14 +1594,24 @@ class BotInstance:
             normalized = " ".join(emote_text.lower().replace("_", " ").replace("-", " ").split())
             emote_id = None
             if normalized.isdigit():
-                emote_id = Nova.NUMBER_EMOTES.get(normalized) or Nova.EMOTE_MAP.get(int(normalized))
+                # Accept menu index (0..N), legacy emote number, or a direct
+                # Free Fire emote ID such as 909042007.
+                numeric_value = int(normalized)
+                if normalized in Nova.NUMBER_EMOTES:
+                    emote_id = Nova.NUMBER_EMOTES[normalized]
+                elif numeric_value in Nova.EMOTE_MAP:
+                    emote_id = Nova.EMOTE_MAP[numeric_value]
+                elif 909000000 <= numeric_value <= 909999999:
+                    emote_id = numeric_value
             else:
                 emote_id = Nova.NAME_EMOTES.get(normalized) or Nova.NAME_TO_EMOTE_ID.get(normalized)
                 if not emote_id:
                     for number, display_name in Nova.EMOTE_MENU.items():
                         candidate = " ".join(str(display_name).lower().replace("_", " ").replace("-", " ").split())
                         if candidate == normalized:
-                            emote_id = Nova.NUMBER_EMOTES.get(str(number)) or Nova.EMOTE_MAP.get(int(number))
+                            emote_id = Nova.NUMBER_EMOTES.get(str(number))
+                            if emote_id is None:
+                                emote_id = Nova.EMOTE_MAP.get(int(number))
                             break
             if not emote_id:
                 await self._send_chat_reply(reply_id, chat_type, "[FF0000]Emote not found. Use /menu and enter its number or full name.")

@@ -246,7 +246,10 @@ def admin_page():
     if not u:
         return redirect("/login?next=/admin")
     if u["role"] != "admin":
-        return redirect("/")
+        # A normal user session must not silently send /admin to the dashboard.
+        # Clear it so the visitor can sign in with the configured admin account.
+        session.clear()
+        return redirect("/login?next=/admin")
     return render_template("admin.html")
 
 

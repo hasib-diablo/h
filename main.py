@@ -1487,7 +1487,10 @@ class BotInstance:
 [FFFFFF]│ /tt <username>          ➜ TikTok profile
 [FFFFFF]│ /yt <channel>           ➜ YouTube channel
 [FFFFFF]│ /ai <question>          ➜ Ask AI
-[FFFFFF]│ /gf on                  ➜ Start AI girlfriend mode
+[FFFFFF]│ /gf on                  ➜ Start AI girlfriend text mode
+[FFFFFF]│ /gf lang                ➜ Select GF language
+[FFFFFF]│ /gfv on                 ➜ GF voice + text replies
+[FFFFFF]│ /gfv off                ➜ Disable GF voice
 [FFFFFF]│ /gf off                 ➜ Stop AI girlfriend mode
 [FFFFFF]│ /mth <expression>       ➜ Math calculator
 [FFFFFF]│ /math <expression>      ➜ Math alias

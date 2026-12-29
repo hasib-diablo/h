@@ -11,3 +11,4 @@ protobuf>=6.32.0
 google-play-scraper
 psutil
 gunicorn
+gemini-webapi

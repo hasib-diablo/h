@@ -421,6 +421,18 @@
             const box = document.getElementById('credit-console');
             box.textContent = rows.slice().reverse().map(x => '['+(x.created_at||'')+'] ['+(x.status||'')+'] '+(x.event||'')+(x.message?' — '+x.message:'')).join('\n') || 'No matching activity logs yet.';
         }
+        function grantUnlimitedTime(user_id) {
+            if (confirm('Grant unlimited runtime? The 2-hour expiry will be disabled until you stop or change this user runtime.')) {
+                adminUserAction({action:'unlimited_time', user_id});
+            }
+        }
+        function extendUserTime(user_id) {
+            const value = prompt('Add runtime minutes (no practical limit):', '60');
+            if (value === null) return;
+            const minutes = Number(value);
+            if (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > 2147483647) return showMsg('Enter a positive whole number of minutes.');
+            adminUserAction({action:'extend_time', user_id, minutes});
+        }
         function quickAddTime(user_id, minutes) {
             adminUserAction({action:'extend_time', user_id, minutes});
         }
@@ -482,7 +494,7 @@
                 if (previous && users.some(u => String(u.id) === previous)) select.value = previous;
                 document.getElementById('credit-users-table').innerHTML = users.map(u =>
                     '<tr class="border-t border-red-500/10"><td class="p-2">' + u.id + '</td><td class="p-2"><b>' + escapeHtml(u.username) + '</b></td><td class="p-2">' + escapeHtml(u.role) + '</td><td class="p-2">' + (u.running ? 'RUNNING · ' : 'STOPPED · ') + (u.rem_min || 0) + ' min</td><td class="p-2"><div class="flex flex-wrap gap-1">' +
-                    (u.role !== 'admin' ? '<button class="px-2 py-1 rounded-lg text-xs" onclick="quickAddTime(' + u.id + ',60)">+1H</button><button class="px-2 py-1 rounded-lg text-xs" onclick="quickAddTime(' + u.id + ',120)">+2H</button><button class="px-2 py-1 rounded-lg text-xs" onclick="quickAddTime(' + u.id + ',1440)">+24H</button><button class="px-2 py-1 rounded-lg text-xs" onclick="resetUserPassword(' + u.id + ')">🔑 PW</button><button class="px-2 py-1 rounded-lg text-xs text-red-300" onclick="deleteAdminUser(' + u.id + ')">🗑 DELETE</button>' : '<span class="text-xs text-gray-500">Protected admin</span>') + '</div></td></tr>'
+                    (u.role !== 'admin' ? '<button class="px-2 py-1 rounded-lg text-xs" onclick="quickAddTime(' + u.id + ',60)">+1H</button><button class="px-2 py-1 rounded-lg text-xs" onclick="quickAddTime(' + u.id + ',120)">+2H</button><button class="px-2 py-1 rounded-lg text-xs" onclick="quickAddTime(' + u.id + ',1440 )">+24H</button><button class="px-2 py-1 rounded-lg text-xs" onclick="extendUserTime(' + u.id + ')">+ CUSTOM</button><button class="px-2 py-1 rounded-lg text-xs text-green-300" onclick="grantUnlimitedTime(' + u.id + ')">∞ UNLIMITED</button><button class="px-2 py-1 rounded-lg text-xs" onclick="resetUserPassword(' + u.id + ')">🔑 PW</button><button class="px-2 py-1 rounded-lg text-xs text-red-300" onclick="deleteAdminUser(' + u.id + ')">🗑 DELETE</button>' : '<span class="text-xs text-gray-500">Protected admin</span>') + '</div></td></tr>'
                 ).join('') || '<tr><td colspan="5" class="p-2 text-gray-500">No users found.</td></tr>';
             } catch(e) { showMsg(e.message || 'USER DATA LOAD FAILED'); }
         }

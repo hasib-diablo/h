@@ -1666,14 +1666,22 @@ async def get_social_info_api(kind, username):
     if kind == "tt":
         if data.get("status") is not True:
             return False, "TikTok user not found"
+        signature = data.get("signature") or data.get("bio") or "N/A"
+        private_status = data.get("is_private", data.get("private", "N/A"))
+        if isinstance(private_status, bool):
+            private_status = "Yes" if private_status else "No"
         return True, (
-            f"[B][C][00D1FF]🎵 TIKTOK INFO\n"
-            f"[B][C][FFFFFF]Name: {data.get('name', 'Unknown')}\n"
-            f"[B][C][FFFFFF]Username: {data.get('username', username)}\n"
-            f"[B][C][FFFFFF]Followers: {data.get('followers', 0)}\n"
-            f"[B][C][FFFFFF]Following: {data.get('following', 0)}\n"
-            f"[B][C][FFFFFF]Likes: {data.get('hearts', 0)}\n"
-            f"[B][C][FFFFFF]Videos: {data.get('videos', 0)}"
+            f"[B][C][00F2EA]╭─[FF0050]♪[00F2EA]─╮\\n"
+            f"[C][B][FFFFFF]    TIKTOK INFO\\n"
+            f"[C][B][FF0050]━━━━━━━━━━━━━━\\n"
+            f"[C][B][FFFFFF]User : [00F2EA]{data.get('username', username)}\\n"
+            f"[C][B][FFFFFF]Bio  : [00F2EA]{signature}\\n"
+            f"[C][B][FFFFFF]Fans : [00F2EA]{data.get('followers', 0)}\\n"
+            f"[C][B][FFFFFF]Following : [00F2EA]{data.get('following', 0)}\\n"
+            f"[C][B][FFFFFF]Likes : [00F2EA]{data.get('hearts', 0)}\\n"
+            f"[C][B][FFFFFF]Videos : [00F2EA]{data.get('videos', 0)}\\n"
+            f"[C][B][FFFFFF]Private : [FF0050]{private_status}\\n"
+            f"[C][B][FF0050]━━━━━━━━━━━━━━"
         )
     if not data.get("success"):
         return False, "YouTube channel not found"

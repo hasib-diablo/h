@@ -409,19 +409,19 @@ WELCOME_DELAY = 1
 WELCOME_COOLDOWN = 1800
 
 WELCOME_TEXT = (
+    "[B][C][00F2EA]━━━━━━━━━━━━━━━━━━━━"
     "\n"
-    "[B][C][8A2BE2]━━━━━━━━━━━━━━━━━━━━━━"
-    "\n\n"
-    "[B][C][FF0000] OUR TELEGRAM "
-    "\n\n"
-    "[B][C][00FFFF] TELEGRAM CONTACT "
-    "\n\n"
-    "[B][C][FFD700]➤ @DIABLO_APIS"
-    "\n\n"
-    "[B][C][FF00FF]✨ CONTACT US ✨"
+    "[B][C][FF00FF]◆ DIABLO ◆"
     "\n"
-    "[B][C][8A2BE2]━━━━━━━━━━━━━━━━━━━━━━"
+    "[B][C][FFFFFF]ADVANCED DIGITAL SYSTEM"
     "\n"
+    "[B][C][FFD700]INNOVATION • PRECISION • POWER"
+    "\n"
+    "[B][C][00F2EA]━━━━━━━━━━━━━━━━━━━━"
+    "\n"
+    "[B][C][FFFFFF]TELEGRAM: @DIABLO_APIS"
+    "\n"
+    "[B][C][00F2EA]━━━━━━━━━━━━━━━━━━━━"
 )
 WELCOMED = {}
 

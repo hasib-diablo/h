@@ -59,18 +59,22 @@ def init_db():
         );
         """)
         admin_name = os.environ.get("ADMIN_USERNAME", "diablo").strip() or "diablo"
-        # Default admin login requested for this deployment. Railway environment
-        # variables can override either value without changing the source.
         admin_password = os.environ.get("ADMIN_PASSWORD", "8012")
-        row = con.execute("SELECT id FROM users WHERE role='admin' LIMIT 1").fetchone()
-        if row:
-            con.execute("UPDATE users SET password_hash=? WHERE id=?",
-                        (generate_password_hash(admin_password), row["id"]))
-            con.execute("UPDATE users SET username=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM users WHERE username=? AND id!=?)",
-                        (admin_name, row["id"], admin_name, row["id"]))
+        admin_hash = generate_password_hash(admin_password)
+        # Prefer the configured admin username even if an older database already
+        # contains that username as a regular account.
+        named_admin = con.execute("SELECT id FROM users WHERE username=?", (admin_name,)).fetchone()
+        if named_admin:
+            con.execute("UPDATE users SET password_hash=?,role='admin',credits=0 WHERE id=?",
+                        (admin_hash, named_admin["id"]))
         else:
-            con.execute("INSERT OR IGNORE INTO users(username,password_hash,role,credits,created_at) VALUES(?,?, 'admin',0,?)",
-                        (admin_name, generate_password_hash(admin_password), int(time.time())))
+            existing_admin = con.execute("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1").fetchone()
+            if existing_admin:
+                con.execute("UPDATE users SET username=?,password_hash=?,role='admin',credits=0 WHERE id=?",
+                            (admin_name, admin_hash, existing_admin["id"]))
+            else:
+                con.execute("INSERT INTO users(username,password_hash,role,credits,created_at) VALUES(?,?,'admin',0,?)",
+                            (admin_name, admin_hash, int(time.time())))
         con.commit()
 
 

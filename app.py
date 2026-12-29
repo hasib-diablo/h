@@ -362,11 +362,21 @@ def control_status():
 @login_required
 def user_logs():
     u = current_user()
-    limit = min(500, max(1, int(request.args.get("limit", "200"))))
+    try:
+        limit = min(10000, max(1, int(request.args.get("limit", "5000"))))
+    except (TypeError, ValueError):
+        limit = 5000
     path = user_dir(u["id"]) / "worker.log"
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-limit:] if path.exists() else []
-    rows = [{"created_at": "", "message": line[:1000]} for line in lines]
-    return jsonify(status="success", logs=rows)
+    lines = []
+    if path.is_file():
+        # Read a large tail instead of clipping every log line to 1,000 chars.
+        with path.open("rb") as stream:
+            stream.seek(0, os.SEEK_END)
+            size = stream.tell()
+            stream.seek(max(0, size - 5 * 1024 * 1024))
+            raw = stream.read().decode("utf-8", errors="replace")
+        lines = raw.splitlines()[-limit:]
+    return jsonify(status="success", logs=[{"created_at": "", "message": line} for line in lines])
 
 
 @app.post("/api/admin")
@@ -470,12 +480,23 @@ def admin_file_action():
 def admin_user_logs():
     try: uid = int(request.args.get("user_id", "0"))
     except ValueError: return jsonify(status="error",message="Invalid user"),400
-    limit = min(500, max(1, int(request.args.get("limit", "200"))))
+    try:
+        limit = min(10000, max(1, int(request.args.get("limit", "5000"))))
+    except (TypeError, ValueError):
+        limit = 5000
     with db() as con:
         user = con.execute("SELECT id,username FROM users WHERE id=?", (uid,)).fetchone()
     if not user: return jsonify(status="error",message="User not found"),404
     path = user_dir(uid) / "worker.log"
-    lines = path.read_text(encoding="utf-8",errors="replace").splitlines()[-limit:] if path.exists() else []
+    lines = []
+    if path.is_file():
+        # Preserve complete lines and long tracebacks; cap the response at 5 MiB.
+        with path.open("rb") as stream:
+            stream.seek(0, os.SEEK_END)
+            size = stream.tell()
+            stream.seek(max(0, size - 5 * 1024 * 1024))
+            raw = stream.read().decode("utf-8", errors="replace")
+        lines = raw.splitlines()[-limit:]
     return jsonify(status="success", user=dict(user), logs=[{"created_at":"","session_name":"bot","message":x} for x in lines])
 
 

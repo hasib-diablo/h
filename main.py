@@ -799,6 +799,11 @@ class BotInstance:
         self._main_loop = None
         self.music_playlist = []
         self.temp_search_results = []
+        self.gf_enabled = set()
+        self.gf_chats = {}
+        self.gf_locks = {}
+        self.gf_client = None
+        self.gf_client_lock = asyncio.Lock()
         self.playlist_chat_id = None
         self.current_room_id = None
         self.current_squad_id = None
@@ -1254,6 +1259,50 @@ class BotInstance:
         reply = f"[00FF00]Joined team {team_code} & playing music!" if ok else f"[FF0000]Join failed: {msg}"
         await self._send_chat_reply(reply_id, chat_type, reply)
 
+    async def _gf_reply(self, sender_uid: int, prompt: str) -> str:
+        """Return a context-aware Gemini reply for one player."""
+        import os
+        from gemini_webapi import GeminiClient
+
+        session_key = str(sender_uid)
+        lock = self.gf_locks.setdefault(session_key, asyncio.Lock())
+        async with lock:
+            if self.gf_client is None:
+                secure_1psid = os.getenv("SECURE_1PSID", "").strip()
+                secure_1psidts = os.getenv("SECURE_1PSIDTS", "").strip()
+                if not secure_1psid:
+                    raise RuntimeError("SECURE_1PSID is not configured")
+                async with self.gf_client_lock:
+                    if self.gf_client is None:
+                        client = GeminiClient(
+                            secure_1psid,
+                            secure_1psidts or None,
+                            cookies={
+                                "__Secure-1PSID": secure_1psid,
+                                **({"__Secure-1PSIDTS": secure_1psidts} if secure_1psidts else {}),
+                            },
+                        )
+                        await client.init(timeout=25, auto_close=False, auto_refresh=False)
+                        self.gf_client = client
+
+            chat = self.gf_chats.get(session_key)
+            if chat is None:
+                chat = self.gf_client.start_chat(model=os.getenv("GEMINI_MODEL", "gemini-flash-lite"))
+                self.gf_chats[session_key] = chat
+                prompt = (
+                    "তুমি ফারিহা, একজন উষ্ণ, মিষ্টি, বুদ্ধিদীপ্ত AI girlfriend persona। "
+                    "স্বাভাবিক ও সম্মানজনক বাংলায় উত্তর দেবে; ব্যবহারকারী যে ভাষায় কথা বলে সেই ভাষা অনুসরণ করবে। "
+                    "সংক্ষিপ্ত, আন্তরিক ও প্রাসঙ্গিক থাকবে। তুমি AI—বাস্তব মানুষ নও; পরিচয় জানতে চাইলে তা পরিষ্কার বলবে। "
+                    "ব্যবহারকারীর সীমা ও ব্যক্তিগত স্বাধীনতাকে সম্মান করবে।\\n\\n" + prompt
+                )
+            try:
+                response = await chat.send_message(prompt)
+                answer = str(getattr(response, "text", "") or "").strip()
+                return answer or "একটু পরে আবার বলো জান, উত্তরটা ঠিকমতো তৈরি হলো না।"
+            except Exception:
+                self.gf_chats.pop(session_key, None)
+                raise
+
     async def _handle_chat_packet(self, payload: bytes):
         if not payload:
             return
@@ -1280,6 +1329,26 @@ class BotInstance:
         reply_id = sender_uid if chat_type == 2 else (chat_id or self.current_squad_owner or sender_uid)
         print(f"[{self.uid[:8]}] [CHAT] uid={sender_uid} chat_id={chat_id} type={chat_type} msg={cmd}")
         low = cmd.lower()
+        if low in ("/gf on", "/gf"):
+            self.gf_enabled.add(sender_uid)
+            await self._send_chat_reply(reply_id, chat_type, "[00FF00]GF mode ON 💗 এখন থেকে তোমার প্রতিটি সাধারণ মেসেজের reply দেবে। বন্ধ করতে /gf off")
+            return
+        elif low == "/gf off":
+            self.gf_enabled.discard(sender_uid)
+            self.gf_chats.pop(str(sender_uid), None)
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]GF mode OFF")
+            return
+        elif sender_uid in self.gf_enabled and not low.startswith("/"):
+            try:
+                answer = await self._gf_reply(sender_uid, cmd)
+                for start in range(0, min(len(answer), 2400), 700):
+                    await self._send_chat_reply(reply_id, chat_type, "[FFB6C1]💗 " + answer[start:start + 700])
+                    if start + 700 < min(len(answer), 2400):
+                        await asyncio.sleep(0.25)
+            except Exception as exc:
+                print(f"[{self.uid[:8]}] [GF ERROR] {type(exc).__name__}")
+                await self._send_chat_reply(reply_id, chat_type, "[FF0000]GF AI unavailable. Check Gemini cookie environment variables and try again.")
+            return
         if low in ("/help", "/cmds", "?help"):
             help_sections = (
                 """[FFD700]━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1335,6 +1404,8 @@ class BotInstance:
 [FFFFFF]│ /tt <username>          ➜ TikTok profile
 [FFFFFF]│ /yt <channel>           ➜ YouTube channel
 [FFFFFF]│ /ai <question>          ➜ Ask AI
+[FFFFFF]│ /gf on                  ➜ Start AI girlfriend mode
+[FFFFFF]│ /gf off                 ➜ Stop AI girlfriend mode
 [FFFFFF]│ /mth <expression>       ➜ Math calculator
 [FFFFFF]│ /math <expression>      ➜ Math alias
 [FFD700]╰────────────────────────────""",

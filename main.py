@@ -1347,10 +1347,10 @@ class BotInstance:
             return
         if low == "/gf lang" or low == "/gf language":
             self.gf_language_pending.add(sender_uid)
-            menu = ("[FFB6C1]💗 GF LANGUAGE MENU 💗\\n"
-                    "[FFFFFF]1. বাংলা (Bangla)\\n2. English\\n3. हिन्दी (Hindi)\\n"
-                    "4. اردو (Urdu)\\n5. العربية (Arabic)\\n6. Español (Spanish)\\n"
-                    "7. Français (French)\\n8. Auto (follow my language)\\n"
+            menu = ("[FFB6C1]💗 GF LANGUAGE MENU 💗\n"
+                    "[FFFFFF]1. বাংলা (Bangla)\n2. English\n3. हिन्दी (Hindi)\n"
+                    "4. اردو (Urdu)\n5. العربية (Arabic)\n6. Español (Spanish)\n"
+                    "7. Français (French)\n8. Auto (follow my language)\n"
                     "[FFD700]Reply with a number or language name.")
             await self._send_chat_reply(reply_id, chat_type, menu)
             return

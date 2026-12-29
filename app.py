@@ -145,6 +145,23 @@ def stop_worker(uid, pause=True):
         return remaining
 
 
+def runtime_watchdog():
+    """Stop expired workers even when the user has closed the dashboard."""
+    while True:
+        try:
+            now = int(time.time())
+            with db() as con:
+                expired = [row["user_id"] for row in con.execute(
+                    "SELECT user_id FROM runtime WHERE running=1 AND expires_at>0 AND expires_at<=?",
+                    (now,)
+                ).fetchall()]
+            for uid in expired:
+                stop_worker(uid, pause=False)
+        except Exception:
+            app.logger.exception("Runtime watchdog failed")
+        time.sleep(1)
+
+
 def start_worker(uid, name, game_uid, password):
     if not ENGINE.is_file():
         raise RuntimeError("main.py engine file is missing")
@@ -167,14 +184,12 @@ def start_worker(uid, name, game_uid, password):
     log_file = folder / "worker.log"
     rt = runtime_row(uid)
     now = int(time.time())
+    # Every fresh run gets a fixed two-hour runtime. Paused sessions resume
+    # with their saved remaining seconds, so restarts cannot reset the timer.
     remaining = int(rt["remaining"])
+    if remaining <= 0:
+        remaining = 2 * 60 * 60
     with db() as con:
-        user = con.execute("SELECT credits FROM users WHERE id=?", (uid,)).fetchone()
-        if remaining <= 0:
-            if not user or user["credits"] < 1:
-                raise ValueError("Not enough credits. One credit provides up to 2 hours.")
-            con.execute("UPDATE users SET credits=credits-1 WHERE id=?", (uid,))
-            remaining = 7200
         expires = now + remaining
         con.execute("UPDATE runtime SET name=?,running=1,remaining=?,expires_at=?,updated_at=? WHERE user_id=?",
                     (name[:60] or "DIABLO BOT", remaining, expires, now, uid))
@@ -193,6 +208,11 @@ def start_worker(uid, name, game_uid, password):
         _workers[uid] = proc
     log_event(uid, f"Worker started for account ending {game_uid[-4:]}.")
     return remaining, expires
+
+
+# The deployment must use one web worker because worker processes are kept in memory.
+_watchdog_thread = threading.Thread(target=runtime_watchdog, name="runtime-watchdog", daemon=True)
+_watchdog_thread.start()
 
 
 @app.get("/")

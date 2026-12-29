@@ -1490,6 +1490,9 @@ class BotInstance:
 [FFFFFF]│ /stop                   ➜ Stop music
 [FFFFFF]│ /leave                  ➜ Leave team
 [FFFFFF]│ /status                 ➜ Bot status
+[FFD700]╰────────────────────────────""",
+                """[FFFFFF]🎧  M U S I C  S Y S T E M  2
+[FFD700]╭────────────────────────────
 [FFFFFF]│ /say <text>             ➜ Team voice message
 [FFFFFF]│ /volup or ++            ➜ Increase volume
 [FFFFFF]│ /voldown or --          ➜ Decrease volume

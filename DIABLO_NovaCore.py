@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════
-# DIABLO_NovaCore.py — DIABLO SUPER BOT (প্রথম + দ্বিতীয় স্ক্রিপ্ট একত্রিত)
+# DIABLO_NovaCore.py — DIABLO SUPER BOT (combined first and second scripts)
 # ═══════════════════════════════════════════════════════════════
 
 import asyncio, random, json, os, time, math, pickle
@@ -46,7 +46,7 @@ SPAM_INTERVAL = 0.5
 bot_uid = None
 ToKen = None
 region = None
-admin_uid = "2948123442"  # ⭐ আপনার UID এখানে সেট করা হয়েছে
+admin_uid = "2948123442"  # ⭐ Owner UID is configured here
 
 pending_ghost_future = None
 ghost_team_id = None
@@ -401,7 +401,7 @@ async def safe_send_message(chat_type, message, uid, chat_id, key, iv, max_retri
 
 
 # ═══════════════════════════════════════════════════════════════
-# WELCOME (invite accept করার পর delay দিয়ে)
+# WELCOME (with a delay after accepting an invite)
 # ═══════════════════════════════════════════════════════════════
 
 HELP_DELAY = 0.3
@@ -1452,7 +1452,7 @@ async def get_freefire_dare_api(language="en"):
 
     labels = {
         "en": ("FREE FIRE CHALLENGE", "Challenge", "Penalty", "Difficulty"),
-        "bn": ("ফ্রি ফায়ার চ্যালেঞ্জ", "চ্যালেঞ্জ", "শাস্তি", "কঠিনতার স্তর"),
+        "bn": ("FREE FIRE CHALLENGE", "Challenge", "Penalty", "Difficulty"),
         "hi": ("फ्री फायर चुनौती", "चुनौती", "दंड", "कठिनाई"),
     }
     title, dare_label, penalty_label, difficulty_label = labels[language]
@@ -2302,7 +2302,7 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                                 data_json = json.loads(raw_data)
                                 packet_type = data_json.get("type")
                                 
-                                # ১. স্টিকার ডিটেকশন
+                                # 1. Sticker detection
                                 if packet_type == "Sticker":
                                     target_uid = inner["1"]["data"]
                                     if str(target_uid) != str(bot_uid) and NUMBER_EMOTES:
@@ -2316,7 +2316,7 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                                         sticker_reply = "[B][C][FFFF00] CHINKOR STYLE TCP"
                                         await safe_send_message(XX, sticker_reply, target_uid, chat_id, key, iv)
 
-                                # ২. টাইটেল কপি ডিটেকশন
+                                # 2. Title-copy detection
                                 elif packet_type == "Title":
                                     sender_uid = inner["1"]["data"]
                                     title_id = data_json.get("TitleID")
@@ -2327,7 +2327,7 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                                         except Exception:
                                             nickname = "Player"
 
-                                        # মালিকের জন্য আলাদা মেসেজ
+                                        # Separate message for the owner
                                         if str(sender_uid) == str(admin_uid):
                                             reply_msg = f"[B][C][00FF00]Welcome, my owner {nickname} ! [FFFF00]Your title looks amazing. [00FFFF]I am copying it now."
                                         else:
@@ -2336,7 +2336,7 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                                         await safe_send_message(XX, reply_msg, sender_uid, chat_id, key, iv)
                                         await asyncio.sleep(0.5)
 
-                                        # টাইটেল কপি করা
+                                        # Copying the title
                                         title_packet = await convert_kyro_to_your_system(
                                             target_uid=sender_uid,
                                             chat_id=chat_id,
@@ -2350,7 +2350,7 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                                             await whisper_writer.drain()
                                             print(f"✅ Title {title_id} copied from {sender_uid}")
 
-                                        # Emote পাঠানো
+                                        # Sending the emote
                                         if NUMBER_EMOTES:
                                             random_key = random.choice(list(NUMBER_EMOTES.keys()))
                                             emote_id = NUMBER_EMOTES[random_key]
@@ -2471,7 +2471,7 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
 [FFFFFF]/praisa <name>    [FFFFFF]Praise message
 [FFFFFF]/later <name>     [FFFFFF]Later message
 [FFFFFF]/sadlater <name>  [FFFFFF]Sad farewell message
-[FFFFFF]/luck <name>      [FFFFFF]Fortune-style message
+[FFFFFF]/lucky <name>     [FFFFFF]Fortune-style message
 [FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]""",
                         """[b][c][FFFFFF]🎮  D I A B L O  S H A R E  T O O L S
 [FFFFFF]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -3002,7 +3002,7 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                     else:
                         loading_text = {
                             "en": "Preparing your Free Fire challenge...",
-                            "bn": "আপনার ফ্রি ফায়ার চ্যালেঞ্জ তৈরি হচ্ছে...",
+                            "bn": "Preparing your Free Fire challenge...",
                             "hi": "आपकी फ्री फायर चुनौती तैयार की जा रही है...",
                         }[dare_language]
                         await safe_send_message(XX, loading_text, uid, chat_id, key, iv)
@@ -3051,10 +3051,10 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                     P = await SEndMsG(XX, f"[B][C][FFFFFF]🌤️ WEATHER 🌤️\n\n📍 City: {city}\n🌡️ Temperature: {random.randint(20, 40)}°C\n☁️ WEATHER: {random.choice(['☀️ Sunny', '🌤️ Partly cloudy', '🌧️ Rain'])}", uid, chat_id, key, iv)
                     await SEndPacKeT(whisper_writer, online_writer, 'ChaT', P)
 
-                elif inPuTMsG.strip().lower().startswith('/luck'):
+                elif inPuTMsG.strip().lower().startswith('/lucky '):
                     name = inPuTMsG.strip()[6:].strip().title()
                     if not name:
-                        await safe_send_message(XX, "[B][C][FF0000]Usage: /luck <name>", uid, chat_id, key, iv)
+                        await safe_send_message(XX, "[B][C][FF0000]Usage: /lucky <name>", uid, chat_id, key, iv)
                         continue
                     P = await SEndMsG(XX, f"[B][C][FFFFFF]🔮 FORTUNE 🔮\n\n👤 Name: {name}\n\n{random.choice([f'🌟 {name} great success is coming your way!', f'💰 {name} prosperity is coming your way!'])}", uid, chat_id, key, iv)
                     await SEndPacKeT(whisper_writer, online_writer, 'ChaT', P)

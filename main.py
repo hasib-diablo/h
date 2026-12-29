@@ -800,6 +800,8 @@ class BotInstance:
         self.music_playlist = []
         self.temp_search_results = []
         self.gf_enabled = set()
+        self.gf_languages = {}
+        self.gf_language_pending = set()
         self.gf_chats = {}
         self.gf_locks = {}
         self.gf_client = None
@@ -1289,11 +1291,12 @@ class BotInstance:
             if chat is None:
                 chat = self.gf_client.start_chat(model=os.getenv("GEMINI_MODEL", "gemini-flash-lite"))
                 self.gf_chats[session_key] = chat
+                language = self.gf_languages.get(sender_uid, "Auto (follow my language)")
                 prompt = (
-                    "তুমি ফারিহা, একজন উষ্ণ, মিষ্টি, বুদ্ধিদীপ্ত AI girlfriend persona। "
-                    "স্বাভাবিক ও সম্মানজনক বাংলায় উত্তর দেবে; ব্যবহারকারী যে ভাষায় কথা বলে সেই ভাষা অনুসরণ করবে। "
-                    "সংক্ষিপ্ত, আন্তরিক ও প্রাসঙ্গিক থাকবে। তুমি AI—বাস্তব মানুষ নও; পরিচয় জানতে চাইলে তা পরিষ্কার বলবে। "
-                    "ব্যবহারকারীর সীমা ও ব্যক্তিগত স্বাধীনতাকে সম্মান করবে।\\n\\n" + prompt
+                    "You are Far iha, a warm, sweet, clever AI girlfriend persona. "
+                    f"Reply language preference: {language}. Follow this preference consistently. "
+                    "Be concise, affectionate, natural and relevant. You are an AI, not a real human; "
+                    "be transparent if asked. Respect the user’s boundaries and autonomy.\\n\\n" + prompt
                 )
             try:
                 response = await chat.send_message(prompt)
@@ -1329,12 +1332,35 @@ class BotInstance:
         reply_id = sender_uid if chat_type == 2 else (chat_id or self.current_squad_owner or sender_uid)
         print(f"[{self.uid[:8]}] [CHAT] uid={sender_uid} chat_id={chat_id} type={chat_type} msg={cmd}")
         low = cmd.lower()
+        if sender_uid in self.gf_language_pending and not low.startswith("/"):
+            languages = {"1": "Bangla", "2": "English", "3": "Hindi", "4": "Urdu", "5": "Arabic", "6": "Spanish", "7": "French", "8": "Auto (follow my language)"}
+            choice = cmd.strip().lower()
+            aliases = {"bn": "1", "bangla": "1", "en": "2", "english": "2", "hi": "3", "hindi": "3", "ur": "4", "urdu": "4", "ar": "5", "arabic": "5", "es": "6", "spanish": "6", "fr": "7", "french": "7", "auto": "8"}
+            choice = aliases.get(choice, choice)
+            if choice in languages:
+                self.gf_languages[sender_uid] = languages[choice]
+                self.gf_chats.pop(str(sender_uid), None)
+                self.gf_language_pending.discard(sender_uid)
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]GF language set: {languages[choice]} 💗")
+            else:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invalid choice. Send 1-8 or a language name.")
+            return
+        if low == "/gf lang" or low == "/gf language":
+            self.gf_language_pending.add(sender_uid)
+            menu = ("[FFB6C1]💗 GF LANGUAGE MENU 💗\\n"
+                    "[FFFFFF]1. বাংলা (Bangla)\\n2. English\\n3. हिन्दी (Hindi)\\n"
+                    "4. اردو (Urdu)\\n5. العربية (Arabic)\\n6. Español (Spanish)\\n"
+                    "7. Français (French)\\n8. Auto (follow my language)\\n"
+                    "[FFD700]Reply with a number or language name.")
+            await self._send_chat_reply(reply_id, chat_type, menu)
+            return
         if low in ("/gf on", "/gf"):
             self.gf_enabled.add(sender_uid)
-            await self._send_chat_reply(reply_id, chat_type, "[00FF00]GF mode ON 💗 এখন থেকে তোমার প্রতিটি সাধারণ মেসেজের reply দেবে। বন্ধ করতে /gf off")
+            await self._send_chat_reply(reply_id, chat_type, "[00FF00]GF mode ON 💗 Use /gf lang to choose reply language; /gf off to stop.")
             return
         elif low == "/gf off":
             self.gf_enabled.discard(sender_uid)
+            self.gf_language_pending.discard(sender_uid)
             self.gf_chats.pop(str(sender_uid), None)
             await self._send_chat_reply(reply_id, chat_type, "[FFFF00]GF mode OFF")
             return

@@ -1291,55 +1291,33 @@ async def get_player_info(player_id):
         return False, "Unable to fetch player information right now."
 
 def format_player_info(data):
-    """Show useful player details while hiding noisy API/debug metadata."""
+    """Format the OB56 API's actual player schema into readable info sections."""
     if not isinstance(data, dict):
         return ["[b][c][FF0000]No valid player data was returned."]
 
+    fetched_at = data.get("fetched_at")
     if isinstance(data.get("player"), dict):
-        player_data = dict(data["player"])
-        if data.get("fetched_at") is not None:
-            player_data["fetched_at"] = data["fetched_at"]
-        data = player_data
+        data = dict(data["player"])
+    else:
+        data = dict(data)
 
-    while isinstance(data, dict):
-        nested = data.get("data")
-        if isinstance(nested, dict):
-            data = nested
-            continue
-        break
+    # Some API deployments wrap player fields in a data object.
+    while isinstance(data.get("data"), dict):
+        data = dict(data["data"])
 
-    section_names = {
-        "basicInfo": "BASIC INFO",
-        "profileInfo": "PROFILE INFO",
-        "profile": "PROFILE INFO",
-        "rank": "RANK INFO",
-        "rankInfo": "RANK INFO",
-        "guild": "GUILD INFO",
-        "guildInfo": "GUILD INFO",
-        "clanBasicInfo": "GUILD INFO",
-        "captainBasicInfo": "GUILD OWNER INFO",
-        "pet": "PET INFO",
-        "petInfo": "PET INFO",
-        "socialInfo": "SOCIAL INFO",
-        "credit_status": "CREDIT STATUS",
-        "creditStatus": "CREDIT STATUS",
-        "creditScoreInfo": "CREDIT INFO",
-        "fetched_at": "DATA FETCHED",
-    }
-    # These are internal flags / build metadata, not useful player information.
     ignored_fields = {
-        "releaseversion",
-        "showbrrank",
-        "showcsrank",
-        "socialhighlightswithbasicinfo",
-        "ismarkedstar",
-        "dev",
-        "diamondcostres",
+        "releaseversion", "showbrrank", "showcsrank",
+        "socialhighlightswithbasicinfo", "ismarkedstar",
+        "dev", "diamondcostres", "allfields",
     }
 
     def clean_label(value):
         text = str(value)
-        text = __import__("re").sub(r"([a-z0-9])([A-Z])", lambda m: m.group(1) + " " + m.group(2), text)
+        text = __import__("re").sub(
+            r"([a-z0-9])([A-Z])",
+            lambda m: m.group(1) + " " + m.group(2),
+            text,
+        )
         return text.replace("_", " ").strip().title()
 
     def clean_value(value):
@@ -1349,67 +1327,87 @@ def format_player_info(data):
             value = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
         return str(value)
 
-    def is_ignored(label):
-        return str(label).lower().replace("_", "").replace(" ", "") in ignored_fields
+    def ignored(key):
+        return str(key).lower().replace("_", "").replace(" ", "") in ignored_fields
 
-    def make_rows(section_data):
-        if isinstance(section_data, dict):
-            return [(clean_label(k), clean_value(v)) for k, v in section_data.items()
-                    if not is_ignored(k)]
-        if isinstance(section_data, list):
-            return [(f"Item {i + 1}", clean_value(v)) for i, v in enumerate(section_data)]
-        return [("Value", clean_value(section_data))]
+    def rows_for(section):
+        if isinstance(section, dict):
+            return [(clean_label(k), clean_value(v)) for k, v in section.items()
+                    if not ignored(k) and clean_value(v) is not None]
+        if isinstance(section, list):
+            return [(f"Item {i + 1}", clean_value(v)) for i, v in enumerate(section)
+                    if clean_value(v) is not None]
+        value = clean_value(section)
+        return [("Value", value)] if value is not None else []
 
-    messages = []
-    known_keys = set(section_names)
-    # Send the main player card first, then the clan card, followed by other useful sections.
-    priority_keys = ("basicInfo", "clanBasicInfo")
-    ordered_sections = [(key, data.get(key)) for key in priority_keys if key in data]
-    ordered_sections.extend(
-        (key, data.get(key)) for key in section_names
-        if key in data and key not in priority_keys
-    )
-    ordered_sections.extend(
-        (key, value) for key, value in data.items()
-        if key not in known_keys and not is_ignored(key)
-    )
+    # The OB56 endpoint returns basic player fields at the player root,
+    # not inside a basicInfo object. Group those fields into BASIC INFO.
+    nested_keys = {
+        "rank", "guild", "pet", "profile", "socialInfo",
+        "credit_status", "creditStatus", "creditScoreInfo",
+        "fetched_at",
+    }
+    basic_keys = [
+        "uid", "nickname", "region", "level", "exp", "likes",
+        "honor_score", "bio", "game_version", "created_at",
+        "last_login_at",
+    ]
+    sections = []
 
-    # Keep every chat message short enough for the game chat transport.
-    # Long API fields are shortened and rows are packed by character count,
-    # not by a fixed number of fields, to prevent oversized messages being dropped.
-    MAX_MESSAGE_CHARS = 320
-    MAX_VALUE_CHARS = 55
+    basic_rows = [(clean_label(k), clean_value(data.get(k))) for k in basic_keys
+                  if k in data and clean_value(data.get(k)) is not None]
+    if basic_rows:
+        sections.append(("BASIC INFO", basic_rows))
 
-    for key, section_data in ordered_sections:
-        title = section_names.get(key, clean_label(key).upper())
-        rows = [(label, value) for label, value in make_rows(section_data)
-                if value is not None and not is_ignored(label)]
-        if not rows:
+    section_specs = [
+        ("profile", "PROFILE INFO"),
+        ("rank", "RANK INFO"),
+        ("guild", "GUILD INFO"),
+        ("pet", "PET INFO"),
+        ("socialInfo", "SOCIAL INFO"),
+        ("credit_status", "CREDIT STATUS"),
+        ("creditStatus", "CREDIT STATUS"),
+        ("creditScoreInfo", "CREDIT INFO"),
+    ]
+    for key, title in section_specs:
+        if key in data:
+            section_rows = rows_for(data[key])
+            if section_rows:
+                sections.append((title, section_rows))
+
+    if fetched_at is not None:
+        sections.append(("DATA FETCHED", [("Fetched At", clean_value(fetched_at))]))
+    elif data.get("fetched_at") is not None:
+        sections.append(("DATA FETCHED", [("Fetched At", clean_value(data["fetched_at"]))]))
+
+    consumed = set(basic_keys) | nested_keys | {"fetched_at"}
+    for key, value in data.items():
+        if key in consumed or ignored(key):
             continue
+        extra_rows = rows_for(value)
+        if extra_rows:
+            sections.append((clean_label(key).upper(), extra_rows))
 
-        current_lines = [f"[b][c][FF0000]{title}"]
-        current_length = len(current_lines[0])
-
-        for label, value in rows:
+    # Keep each game-chat message short, but retain every available section.
+    messages = []
+    max_chars = 320
+    max_value_chars = 55
+    for title, section_rows in sections:
+        lines = [f"[b][c][FF0000]{title}"]
+        length = len(lines[0])
+        for label, value in section_rows:
             value = str(value).replace("\\n", " ").replace("\\r", " ")
-            if len(value) > MAX_VALUE_CHARS:
-                value = value[:MAX_VALUE_CHARS - 3].rstrip() + "..."
-            row = f"[b][c][FFFFFF]{label}: {value}"
-
-            if current_length + len(row) + 1 > MAX_MESSAGE_CHARS and len(current_lines) > 1:
-                messages.append("\n".join(current_lines))
-                current_lines = [f"[b][c][FF0000]{title} (CONTINUED)"]
-                current_length = len(current_lines[0])
-
-            # A single unusually long label is also bounded.
-            if len(row) > MAX_MESSAGE_CHARS - 20:
-                row = row[:MAX_MESSAGE_CHARS - 23].rstrip() + "..."
-
-            current_lines.append(row)
-            current_length += len(row) + 1
-
-        if len(current_lines) > 1:
-            messages.append("\n".join(current_lines))
+            if len(value) > max_value_chars:
+                value = value[:max_value_chars - 3].rstrip() + "..."
+            line = f"[b][c][FFFFFF]{label}: {value}"
+            if length + len(line) + 1 > max_chars and len(lines) > 1:
+                messages.append("\\n".join(lines))
+                lines = [f"[b][c][FF0000]{title} (CONTINUED)"]
+                length = len(lines[0])
+            lines.append(line)
+            length += len(line) + 1
+        if len(lines) > 1:
+            messages.append("\\n".join(lines))
 
     return messages or ["[b][c][FF0000]No useful player information was available for this UID."]
 

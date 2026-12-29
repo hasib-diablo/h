@@ -1350,7 +1350,7 @@ class BotInstance:
         voice = voices.get(language, "bn-BD-PradeepNeural" if persona == "bf" else "bn-BD-NabanitaNeural")
         udp = self._active_voice_client
         if udp is None or getattr(udp, "transport", None) is None or not getattr(udp, "is_running", False):
-            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]💗 Text reply sent, but GF voice needs an active Team Voice connection. Use /join and connect to team voice.")
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Text sent ♡ For voice, use /join and connect to Team Voice.")
             return
         temp_mp3 = None
         try:
@@ -1371,7 +1371,7 @@ class BotInstance:
             print(f"[{self.uid[:8]}] [GF VOICE] Spoke {len(frames)} frames using {voice}")
         except Exception as exc:
             print(f"[{self.uid[:8]}] [GF VOICE ERROR] {type(exc).__name__}: {exc}")
-            await self._send_chat_reply(reply_id, chat_type, "[FF0000]GF text is ready, but voice playback failed. Check Team Voice connection.")
+            await self._send_chat_reply(reply_id, chat_type, "[FF0000]Voice failed. Check Team Voice connection.")
         finally:
             if temp_mp3 and os.path.exists(temp_mp3):
                 try:
@@ -1420,7 +1420,7 @@ class BotInstance:
                 self.gf_chats.pop(f"gf:{sender_uid}", None)
                 self.gf_chats.pop(f"bf:{sender_uid}", None)
                 self.gf_language_pending.discard(sender_uid)
-                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Language set: {languages[choice]} 💗 GF/BF mode is now OFF. Use /gf on or /bf on to start again.")
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Language: {languages[choice]} ♡ GF/BF OFF. Use /gf or /bf.")
             else:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invalid choice. Send 1-9 or a language name.")
             return
@@ -1444,7 +1444,7 @@ class BotInstance:
             return
         if low in ("/gf lang", "/gf language", "/bf lang", "/bf language"):
             self.gf_language_pending.add(sender_uid)
-            menu = ("[00D1FF]AI FRIEND LANGUAGE MENU 💬\n"
+            menu = ("[00D1FF]AI FRIEND LANGUAGE ☾\n"
                     "[FFFFFF]1. Bangla\n2. English\n3. हिन्दी (Hindi)\n"
                     "4. اردو (Urdu)\n5. العربية (Arabic)\n6. Español (Spanish)\n"
                     "7. Français (French)\n8. Português (Brazil)\n9. Bahasa Indonesia\n"

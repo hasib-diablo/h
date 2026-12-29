@@ -1518,6 +1518,7 @@ class BotInstance:
 [FFFFFF]│ /tt <username>          ➜ TikTok profile
 [FFFFFF]│ /yt <channel>           ➜ YouTube channel
 [FFFFFF]│ /ai <question>          ➜ Ask AI
+[FFFFFF]│ S I N G L E   C O M M A N D S
 [FFFFFF]│ SINGLE BOY: /gf on       ➜ Start AI girlfriend mode 💗
 [FFFFFF]│ /gf lang                ➜ Select GF language
 [FFFFFF]│ /gfv on                 ➜ GF text + female voice

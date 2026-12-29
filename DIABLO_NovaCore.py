@@ -1311,11 +1311,20 @@ def format_player_info(data):
     section_names = {
         "basicInfo": "BASIC INFO",
         "profileInfo": "PROFILE INFO",
-        "clanBasicInfo": "CLAN INFO",
-        "captainBasicInfo": "CAPTAIN INFO",
+        "profile": "PROFILE INFO",
+        "rank": "RANK INFO",
+        "rankInfo": "RANK INFO",
+        "guild": "GUILD INFO",
+        "guildInfo": "GUILD INFO",
+        "clanBasicInfo": "GUILD INFO",
+        "captainBasicInfo": "GUILD OWNER INFO",
+        "pet": "PET INFO",
         "petInfo": "PET INFO",
         "socialInfo": "SOCIAL INFO",
+        "credit_status": "CREDIT STATUS",
+        "creditStatus": "CREDIT STATUS",
         "creditScoreInfo": "CREDIT INFO",
+        "fetched_at": "DATA FETCHED",
     }
     # These are internal flags / build metadata, not useful player information.
     ignored_fields = {

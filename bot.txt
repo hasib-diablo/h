@@ -1,4 +1,4 @@
 # Private Free Fire bot account. Copy this file to bot.txt on the server.
 # Never commit real credentials.
-bot_uid=YOUR_BOT_UID
-bot_password=YOUR_BOT_PASSWORD
+bot_uid=8407942704
+bot_password=6C5CF429A25184161737273E149A225AEAB7B6840674805D2F80F7F167476C80

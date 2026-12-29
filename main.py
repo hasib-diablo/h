@@ -1273,21 +1273,32 @@ class BotInstance:
         lock = self.gf_locks.setdefault(session_key, asyncio.Lock())
         async with lock:
             if self.gf_client is None:
-                secure_1psid = os.getenv("SECURE_1PSID", "").strip()
-                secure_1psidts = os.getenv("SECURE_1PSIDTS", "").strip()
+                # Accept both the original deployment names and explicit Gemini-prefixed aliases.
+                secure_1psid = (
+                    os.getenv("SECURE_1PSID", "").strip()
+                    or os.getenv("GEMINI_SECURE_1PSID", "").strip()
+                )
+                secure_1psidts = (
+                    os.getenv("SECURE_1PSIDTS", "").strip()
+                    or os.getenv("GEMINI_SECURE_1PSIDTS", "").strip()
+                )
                 if not secure_1psid:
-                    raise RuntimeError("SECURE_1PSID is not configured")
+                    raise RuntimeError(
+                        "Missing SECURE_1PSID (or GEMINI_SECURE_1PSID) environment variable"
+                    )
                 async with self.gf_client_lock:
                     if self.gf_client is None:
-                        client = GeminiClient(
-                            secure_1psid,
-                            secure_1psidts or None,
-                            cookies={
-                                "__Secure-1PSID": secure_1psid,
-                                **({"__Secure-1PSIDTS": secure_1psidts} if secure_1psidts else {}),
-                            },
-                        )
-                        await client.init(timeout=25, auto_close=False, auto_refresh=False)
+                        # gemini-webapi accepts the two cookie values positionally.
+                        # Passing a separate cookies keyword is unsupported.
+                        client = GeminiClient(secure_1psid, secure_1psidts or None)
+                        try:
+                            await client.init(timeout=30, auto_close=False, auto_refresh=True)
+                        except Exception:
+                            try:
+                                await client.close()
+                            except Exception:
+                                pass
+                            raise
                         self.gf_client = client
 
             chat = self.gf_chats.get(session_key)
@@ -1460,7 +1471,9 @@ class BotInstance:
                 if voice_on:
                     await self._gf_voice_reply(sender_uid, answer, reply_id, chat_type, persona=persona)
             except Exception as exc:
-                print(f"[{self.uid[:8]}] [{persona.upper()} ERROR] {type(exc).__name__}")
+                # Log the exception reason for diagnosis; never log cookie values.
+                safe_error = str(exc).replace("\\n", " ")[:240]
+                print(f"[{self.uid[:8]}] [{persona.upper()} ERROR] {type(exc).__name__}: {safe_error}")
                 await self._send_chat_reply(reply_id, chat_type, f"[FF0000]{persona.upper()} AI unavailable. Check Gemini cookie environment variables and try again.")
             return
         if low in ("/help", "/cmds", "?help"):

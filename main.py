@@ -1480,8 +1480,11 @@ class BotInstance:
             try:
                 answer = await self._gf_reply(sender_uid, cmd, persona=persona)
                 prefix = "[87CEFA]☾ " if persona == "bf" else "[FFB6C1]♡ "
-                short_answer = answer[:160].strip()
-                await self._send_chat_reply(reply_id, chat_type, prefix + short_answer)
+                reply_text = answer.strip()
+                for start in range(0, len(reply_text), 200):
+                    await self._send_chat_reply(reply_id, chat_type, prefix + reply_text[start:start + 200])
+                    if start + 200 < len(reply_text):
+                        await asyncio.sleep(0.2)
                 voice_on = sender_uid in (self.bfv_enabled if persona == "bf" else self.gfv_enabled)
                 if voice_on:
                     await self._gf_voice_reply(sender_uid, answer, reply_id, chat_type, persona=persona)

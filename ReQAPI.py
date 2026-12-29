@@ -614,14 +614,26 @@ class APIClient:
      best_score, pb, res = score, cand_pb, cand_res
     if has_jwt and has_url:
      break
-   self._data.account_id = res.get("1")
-   self._data.server = res.get("3") or res.get("2")
-   self._data.login_token = res.get("8")
-   srv_url = res.get("10") or ""
+   # ProtoBuf.protobuf() may return lists for repeated fields.
+   # Unwrap login scalar fields before string operations.
+   def _scalar(value):
+    if isinstance(value, list):
+     return value[0] if value else None
+    return value
+
+   self._data.account_id = _scalar(res.get("1"))
+   self._data.server = _scalar(res.get("3")) or _scalar(res.get("2"))
+   self._data.login_token = _scalar(res.get("8"))
+   srv_url = _scalar(res.get("10")) or ""
+   if isinstance(srv_url, bytes):
+    srv_url = srv_url.decode("utf-8", errors="ignore")
+   if not isinstance(srv_url, str):
+    srv_url = str(srv_url) if srv_url else ""
+   srv_url = srv_url.strip()
    if srv_url and not srv_url.startswith(("http://", "https://")):
     srv_url = "https://" + srv_url
    self._data.base_url = srv_url.rstrip("/")
-   self._data.login_time = res.get("21")
+   self._data.login_time = _scalar(res.get("21"))
    k_ext = pb.EXTRACT_FIELDS([22], mode="bytes") if pb else None
    iv_ext = pb.EXTRACT_FIELDS([23], mode="bytes") if pb else None
    self._data.key = k_ext if isinstance(k_ext, (bytes, bytearray)) and len(k_ext) == 16 else self.key

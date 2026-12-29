@@ -2485,16 +2485,6 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
 [FFFFFF].S8   [FFFFFF]Invisible Buff
 [FFFFFF].S11  [FFFFFF]Relay Mart Discount Share
 [FFFFFF]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━""",
-                        """[b][c][FFFFFF]🎮  D I A B L O  S P A M  C O M M A N D S
-[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]
-[FFFFFF]/s1 <uid>    [FFFFFF]S1 CRAFTLAND
-[FFFFFF]/s2 <uid>    [FFFFFF]S2 NEW V-BADGE
-[FFFFFF]/s3 <uid>    [FFFFFF]S3 MODERATOR
-[FFFFFF]/s4 <uid>    [FFFFFF]S4 SMALL V-BADGE
-[FFFFFF]/s5 <uid>    [FFFFFF]S5 PRO BADGE
-[FFFFFF]/spm <uid>   [FFFFFF]Send Requests to All Badges
-[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]━[FFFFFF]""",
-
                     ]
                     for page_number, page_text in enumerate(help_pages, start=1):
                         sent = await safe_send_message(XX, page_text, uid, chat_id, key, iv, max_retries=4)

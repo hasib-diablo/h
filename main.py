@@ -1284,7 +1284,7 @@ class BotInstance:
             if not isinstance(history, list):
                 history = []
             if not history:
-                language = self.gf_languages.get(sender_uid, "Bangla")
+                language = self.gf_languages.get(sender_uid, "Auto")
                 role = ("a warm, sweet, clever AI girlfriend" if persona == "gf" else "a caring, playful, respectful AI boyfriend")
                 persona_style = (
                     "Act as an affectionate, expressive AI girlfriend in a clearly understood playful roleplay. "
@@ -1300,7 +1300,7 @@ class BotInstance:
                     "Use natural boyfriend-style phrases such as 'I'm your BF in this roleplay' when it fits. "
                 )
                 system_prompt = (
-                    f"You are {role} persona. Reply language preference: {language}. "
+                    f"You are {role} persona. Reply language preference: {language}. If preference is Auto, detect the language of the user's latest message and reply entirely in that same language, matching its script and natural dialect. Support any language you can understand, including mixed-language messages; do not default to English or Bangla unless the user uses it. If the user explicitly selected a language, always use that language. "
                     f"{persona_style}"
                     "Respond like a complete, emotionally present conversation partner, not a short-answer bot. "
                     "Usually write 4-7 natural sentences (around 350-650 characters), but use more when the topic needs it. "
@@ -1354,7 +1354,7 @@ class BotInstance:
     async def _gf_voice_reply(self, sender_uid: int, text: str, reply_id: int, chat_type: int, persona: str = "gf"):
         """Speak the GF/BF reply in the active team voice room."""
         import os
-        language = self.gf_languages.get(sender_uid, "Bangla")
+        language = self.gf_languages.get(sender_uid, "Auto")
         voices = ({
             "Bangla": "bn-BD-NabanitaNeural", "English": "en-US-JennyNeural",
             "Hindi": "hi-IN-SwaraNeural", "Urdu": "ur-PK-UzmaNeural",

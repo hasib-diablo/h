@@ -1543,15 +1543,19 @@ class BotInstance:
 [FFFFFF]│ /dare hi                ➜ Hindi challenge
 [FFD700]╰────────────────────────────
 [AAAAAA]   Each challenge includes penalty & difficulty.""",
-                """[FFFFFF]💗  S I N G L E  C O M M A N D S
+                """[FFFFFF]💗  S I N G L E  C O M M A N D
 [FFD700]╭────────────────────────────
-[FFFFFF]│ S I N G L E   C O M M A N D S
-[FFFFFF]│ SINGLE BOY: /gf on       ➜ Start AI girlfriend mode 💗
+[FFFFFF]│ SINGLE BOY
+[FFFFFF]│ /gf on                  ➜ Start AI girlfriend mode 💗
 [FFFFFF]│ /gf lang                ➜ Select GF language
 [FFFFFF]│ /gfv on                 ➜ GF text + female voice
 [FFFFFF]│ /gfv off                ➜ Disable GF voice
 [FFFFFF]│ /gf off                 ➜ Stop GF mode
-[FFFFFF]│ SINGLE GIRL: /bf on     ➜ Start AI boyfriend mode 💙
+[FFD700]╰────────────────────────────""",
+                """[FFFFFF]💙  S I N G L E  C O M M A N D  2
+[FFD700]╭────────────────────────────
+[FFFFFF]│ SINGLE GIRL
+[FFFFFF]│ /bf on                  ➜ Start AI boyfriend mode 💙
 [FFFFFF]│ /bf lang                ➜ Select BF language
 [FFFFFF]│ /bfv on                 ➜ BF text + male voice
 [FFFFFF]│ /bfv off                ➜ Disable BF voice

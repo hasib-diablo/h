@@ -413,6 +413,32 @@ def admin_credit():
             con.execute("UPDATE users SET credits=MAX(0,credits+?) WHERE id=? AND role!='admin'",(amount,uid))
             con.commit()
         return jsonify(status="success",message="Credits updated")
+    if action == "extend_time":
+        try:
+            uid = int(data.get("user_id", 0))
+            minutes = int(data.get("minutes", 0))
+        except (TypeError, ValueError):
+            return jsonify(status="error", message="Invalid user or time"), 400
+        if minutes < 1 or minutes > 10080:
+            return jsonify(status="error", message="Time must be between 1 and 10080 minutes"), 400
+        now = int(time.time())
+        seconds = minutes * 60
+        with db() as con:
+            target = con.execute("SELECT id FROM users WHERE id=? AND role!='admin'", (uid,)).fetchone()
+            if not target:
+                return jsonify(status="error", message="User not found"), 404
+            rt = con.execute("SELECT * FROM runtime WHERE user_id=?", (uid,)).fetchone()
+            if not rt:
+                return jsonify(status="error", message="Runtime record not found"), 404
+            if rt["running"] and rt["expires_at"] > now:
+                con.execute("UPDATE runtime SET expires_at=expires_at+?,remaining=remaining+?,updated_at=? WHERE user_id=?",
+                            (seconds, seconds, now, uid))
+            else:
+                con.execute("UPDATE runtime SET remaining=remaining+?,updated_at=? WHERE user_id=?",
+                            (seconds, now, uid))
+            con.commit()
+        log_event(uid, f"Administrator extended runtime by {minutes} minute(s).")
+        return jsonify(status="success", message=f"Added {minutes} minutes to the user's runtime.")
     if action == "assign_bot":
         try: target_id = int(data.get("user_id", 0))
         except (TypeError, ValueError): return jsonify(status="error", message="Invalid user"), 400

@@ -1624,11 +1624,6 @@ class BotInstance:
 [FFFFFF]│ /guild <id> [region]    ➜ Guild information
 [FFFFFF]│ /region <uid>           ➜ Player region
 [FFD700]╰────────────────────────────""",
-                """[FFFFFF]📨  R E Q U E S T  C O M M A N D S
-[FFD700]╭────────────────────────────
-[FFFFFF]│ /s1 <uid>  /s2 <uid>  /s3 <uid>
-[FFFFFF]│ /s4 <uid>  /s5 <uid>  /spm <uid>
-[FFD700]╰────────────────────────────""",
                 """[00FFFF]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 [FF00FF]          ◈ D I A B L O ◈
 [FFFFFF]        ADVANCED DIGITAL SYSTEM

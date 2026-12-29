@@ -1683,36 +1683,19 @@ class BotInstance:
                 return
             await self._send_chat_reply(reply_id, chat_type, f"[00D1FF]Fetching TikTok info: @{username}...")
             try:
-                def _tt_lookup():
-                    r = requests.get(
-                        "https://tiktok-api-mafia-ayan.vercel.app/tkinfo",
-                        params={"username": username},
-                        timeout=(4, 8)
-                    )
-                    r.raise_for_status()
-                    data = r.json()
-                    if not isinstance(data, dict):
-                        raise ValueError("TikTok API returned an invalid response")
-                    return data
-                user = await asyncio.wait_for(asyncio.to_thread(_tt_lookup), timeout=10)
-                if user.get("status") is not True:
-                    raise ValueError("TikTok user not found or the API is unavailable")
-                result = ("[B][C][00F2EA]╭[FF0050]─[00F2EA]╮[FFFFFF]╔════════════╗\n"
-                          "[C][B][FF0050]│[00F2EA]♪[FF0050]│[FFFFFF]║[00F2EA]TIKTOK INFO[FFFFFF]║\n"
-                          "[C][B][00F2EA]╰[FF0050]─[00F2EA]╯[FFFFFF]╚════════════╝\n"
-                          "[C][B][FF0050]━━━━━━━━━━━━━━━━━━\n"
-                          f"[C][B][FFFFFF]Username   : [00F2EA]@{user.get('username', username)}\n"
-                          f"[C][B][FFFFFF]Name       : [00F2EA]{user.get('name', 'Unknown')}\n"
-                          f"[C][B][FFFFFF]Followers  : [00F2EA]{user.get('followers', 0)}\n"
-                          f"[C][B][FFFFFF]Following  : [00F2EA]{user.get('following', 0)}\n"
-                          f"[C][B][FFFFFF]Likes      : [00F2EA]{user.get('hearts', 0)}\n"
-                          f"[C][B][FFFFFF]Videos     : [00F2EA]{user.get('videos', 0)}\n"
-                          f"[C][B][FFFFFF]Signature  : [FF0050]{str(user.get('signature') or user.get('bio') or 'N/A')[:100]}\n"
-                          f"[C][B][FFFFFF]Private    : [FF0050]{user.get('is_private', 'N/A')}\n"
-                          "[C][B][FF0050]━━━━━━━━━━━━━━━━━━")
+                ok, result = await asyncio.wait_for(
+                    Nova.get_social_info_api("tt", username),
+                    timeout=18
+                )
+                if not ok:
+                    raise ValueError(str(result))
                 await self._send_chat_reply(reply_id, chat_type, result[:1800])
             except Exception as exc:
-                await self._send_chat_reply(reply_id, chat_type, f"[FF0000]TikTok lookup failed: {str(exc)[:180]}")
+                print(f"[DIABLO /tt] @{username}: {type(exc).__name__}: {exc}")
+                await self._send_chat_reply(
+                    reply_id, chat_type,
+                    f"[FF0000]TikTok lookup failed: {str(exc)[:180]}"
+                )
         elif low == "/yt" or low.startswith("/yt "):
             channel = cmd[3:].strip()
             if not channel:

@@ -3079,9 +3079,9 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
 
                 elif inPuTMsG.strip().lower().startswith('/luck'):
                     name = inPuTMsG.strip()[6:].strip().title()
-                        if not name:
-                            await safe_send_message(XX, "[B][C][FF0000]Usage: /luck <name>", uid, chat_id, key, iv)
-                            continue
+                    if not name:
+                        await safe_send_message(XX, "[B][C][FF0000]Usage: /luck <name>", uid, chat_id, key, iv)
+                        continue
                     P = await SEndMsG(XX, f"[B][C][FFFFFF]🔮 FORTUNE 🔮\n\n👤 Name: {name}\n\n{random.choice([f'🌟 {name} great success is coming your way!', f'💰 {name} prosperity is coming your way!'])}", uid, chat_id, key, iv)
                     await SEndPacKeT(whisper_writer, online_writer, 'ChaT', P)
 

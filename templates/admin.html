@@ -232,6 +232,46 @@
         #file-workspace #editor { min-height:0; height:100%; flex:1 1 auto; overflow:auto; }
         @media (max-width:900px) { #main-ui.main-container { height:calc(100dvh - 78px); } #file-workspace.open { height:auto; min-height:620px; flex-direction:column; overflow:visible; } #file-workspace .file-sidebar { width:100%; min-width:0; height:210px; min-height:210px; } #file-workspace .editor-area { width:100%; min-height:390px; } #file-workspace #editor { min-height:300px; } }
         @media (max-width:640px) { #main-ui.main-container { height:calc(100dvh - 72px); padding-bottom:36px !important; } #file-workspace.open { min-height:0; gap:10px; } #file-workspace .file-sidebar { height:190px; min-height:190px; } #file-workspace .editor-area { min-height:58vh; } #file-workspace #editor { min-height:44vh; } }
+
+        /* DIABLO admin: reliable page scrolling on PC and mobile */
+        *,*::before,*::after{box-sizing:border-box}
+        html{height:100%;overflow:hidden}
+        body{height:100dvh!important;min-height:0!important;overflow:hidden!important;display:flex!important;flex-direction:column!important}
+        #main-ui.main-container{display:block!important;flex:1 1 auto!important;width:min(100% - 24px,1260px)!important;height:auto!important;min-height:0!important;max-height:none!important;margin:0 auto!important;padding:22px 0 64px!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#a83232 #151312}
+        #main-ui.main-container::-webkit-scrollbar{width:8px}
+        #main-ui.main-container::-webkit-scrollbar-thumb{background:#a83232;border-radius:8px}
+        #main-ui>section{width:100%!important;min-height:0!important;max-height:none!important;overflow:visible!important}
+        #main-ui>section>div{min-width:0;max-width:100%}
+        .admin-stats{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))!important}
+        .admin-scroll-panel{max-width:100%;overflow:auto!important;overscroll-behavior:contain}
+        #file-workspace{display:none}
+        #file-workspace.open{display:flex!important;flex:0 0 auto!important;width:100%;height:min(72vh,760px);min-height:420px;overflow:hidden;scroll-margin-top:16px}
+        #file-workspace .file-sidebar{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+        #file-list{flex:1 1 auto;min-height:0;overflow-y:auto!important;overflow-x:hidden;overscroll-behavior:contain}
+        #file-workspace .editor-area{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden}
+        #file-workspace #editor{width:100%;min-width:0;min-height:0;height:100%;flex:1 1 auto;overflow:auto;resize:vertical}
+        @media(max-width:800px){
+          #main-ui.main-container{width:calc(100% - 20px)!important;padding:16px 0 44px!important}
+          #main-ui>div:first-child{align-items:stretch!important;flex-direction:column!important}
+          .admin-toolbar{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+          #admin-search{width:100%;min-width:0;grid-column:1/-1}
+          .admin-nav{max-width:100%;overflow-x:auto}
+          #file-workspace.open{height:auto;min-height:0;flex-direction:column;overflow:visible;gap:10px}
+          #file-workspace .file-sidebar{width:100%!important;min-width:0!important;height:200px;min-height:200px}
+          #file-workspace .editor-area{width:100%;min-height:55vh}
+          #file-workspace #editor{min-height:45vh}
+          table{white-space:nowrap}
+        }
+        @media(max-width:480px){
+          #main-ui.main-container{width:calc(100% - 14px)!important}
+          .admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+          #main-ui>div:first-child h2{font-size:21px!important}
+          .admin-toolbar{grid-template-columns:1fr}
+          #admin-search{grid-column:auto}
+          #file-workspace .file-sidebar{height:170px;min-height:170px}
+          #file-workspace .editor-area{min-height:60vh}
+        }
+
     </style>
 </head>
 <body>

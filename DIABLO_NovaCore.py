@@ -1673,11 +1673,8 @@ async def get_social_info_api(kind, username):
         profile = data.get("data") if isinstance(data.get("data"), dict) else {}
         stats = profile.get("stats") if isinstance(profile.get("stats"), dict) else {}
         private_status = profile.get("private", "N/A")
-        verified_status = profile.get("verified", "N/A")
         if isinstance(private_status, bool):
             private_status = "Yes" if private_status else "No"
-        if isinstance(verified_status, bool):
-            verified_status = "Yes" if verified_status else "No"
         bio = str(profile.get("bio") or "").strip() or "N/A"
         return True, (
             f"[B][C][00F2EA]╭─[FF0050]♪[00F2EA]─╮\n"
@@ -1691,7 +1688,6 @@ async def get_social_info_api(kind, username):
             f"[C][B][FFFFFF]Likes : [00F2EA]{stats.get('hearts', stats.get('likes', 0))}\n"
             f"[C][B][FFFFFF]Videos : [00F2EA]{stats.get('videos', 0)}\n"
             f"[C][B][FFFFFF]Private : [FF0050]{private_status}\n"
-            f"[C][B][FFFFFF]Verified : [00F2EA]{verified_status}\n"
             f"[C][B][FF0050]━━━━━━━━━━━━━━"
         )
     if not data.get("success"):

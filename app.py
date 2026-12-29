@@ -59,16 +59,16 @@ def init_db():
         );
         """)
         admin_name = os.environ.get("ADMIN_USERNAME", "diablo").strip() or "diablo"
-        admin_password = os.environ.get("ADMIN_PASSWORD")
+        # Default admin login requested for this deployment. Railway environment
+        # variables can override either value without changing the source.
+        admin_password = os.environ.get("ADMIN_PASSWORD", "8012")
         row = con.execute("SELECT id FROM users WHERE role='admin' LIMIT 1").fetchone()
-        if not row:
-            if not admin_password:
-                admin_password = secrets.token_urlsafe(18)
-                cred = DATA / "admin_credentials.txt"
-                cred.write_text(f"username={admin_name}\npassword={admin_password}\n", encoding="utf-8")
-                try: os.chmod(cred, 0o600)
-                except OSError: pass
-                print(f"[DIABLO] First-run admin credentials saved privately to {cred}", flush=True)
+        if row:
+            con.execute("UPDATE users SET password_hash=? WHERE id=?",
+                        (generate_password_hash(admin_password), row["id"]))
+            con.execute("UPDATE users SET username=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM users WHERE username=? AND id!=?)",
+                        (admin_name, row["id"], admin_name, row["id"]))
+        else:
             con.execute("INSERT OR IGNORE INTO users(username,password_hash,role,credits,created_at) VALUES(?,?, 'admin',0,?)",
                         (admin_name, generate_password_hash(admin_password), int(time.time())))
         con.commit()

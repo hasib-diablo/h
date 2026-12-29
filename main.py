@@ -1295,34 +1295,38 @@ class BotInstance:
                            {"role": "model", "parts": [{"text": "Okay, I will follow that persona and language preference."}]}]
 
             contents = history + [{"role": "user", "parts": [{"text": prompt}]}]
-            model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+            configured_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+            # If a configured model is retired or unavailable to this account,
+            # automatically retry the currently recommended lightweight model.
+            models = list(dict.fromkeys([configured_model, "gemini-3.5-flash-lite"]))
             last_error = "No Gemini API key succeeded"
             start_index = getattr(self, "_gf_api_key_index", 0) % len(keys)
             for offset in range(len(keys)):
                 key_index = (start_index + offset) % len(keys)
                 api_key = keys[key_index]
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-                payload = {"contents": contents, "generationConfig": {"temperature": 0.85, "maxOutputTokens": 500}}
-                try:
-                    timeout = aiohttp.ClientTimeout(total=35)
-                    async with aiohttp.ClientSession(timeout=timeout) as session:
-                        async with session.post(url, params={"key": api_key}, json=payload) as response:
-                            body = await response.json(content_type=None)
-                            if response.status >= 400:
-                                detail = body.get("error", {}).get("message", f"HTTP {response.status}") if isinstance(body, dict) else f"HTTP {response.status}"
-                                last_error = f"Gemini key {key_index + 1} failed: {detail[:180]}"
-                                continue
-                    candidates = body.get("candidates", []) if isinstance(body, dict) else []
-                    parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
-                    answer = "".join(str(part.get("text", "")) for part in parts if isinstance(part, dict)).strip()
-                    if not answer:
-                        last_error = f"Gemini key {key_index + 1} returned an empty response"
-                        continue
-                    self._gf_api_key_index = key_index
-                    self.gf_chats[session_key] = contents + [{"role": "model", "parts": [{"text": answer}]}]
-                    return answer
-                except Exception as exc:
-                    last_error = f"Gemini key {key_index + 1} request failed: {type(exc).__name__}: {str(exc)[:140]}"
+                for model in models:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+                    payload = {"contents": contents, "generationConfig": {"temperature": 0.85, "maxOutputTokens": 500}}
+                    try:
+                        timeout = aiohttp.ClientTimeout(total=35)
+                        async with aiohttp.ClientSession(timeout=timeout) as session:
+                            async with session.post(url, params={"key": api_key}, json=payload) as response:
+                                body = await response.json(content_type=None)
+                                if response.status >= 400:
+                                    detail = body.get("error", {}).get("message", f"HTTP {response.status}") if isinstance(body, dict) else f"HTTP {response.status}"
+                                    last_error = f"Gemini key {key_index + 1} ({model}) failed: {detail[:180]}"
+                                    continue
+                        candidates = body.get("candidates", []) if isinstance(body, dict) else []
+                        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+                        answer = "".join(str(part.get("text", "")) for part in parts if isinstance(part, dict)).strip()
+                        if not answer:
+                            last_error = f"Gemini key {key_index + 1} ({model}) returned an empty response"
+                            continue
+                        self._gf_api_key_index = key_index
+                        self.gf_chats[session_key] = contents + [{"role": "model", "parts": [{"text": answer}]}]
+                        return answer
+                    except Exception as exc:
+                        last_error = f"Gemini key {key_index + 1} ({model}) request failed: {type(exc).__name__}: {str(exc)[:140]}"
             self.gf_chats.pop(session_key, None)
             raise RuntimeError(f"All configured Gemini API keys failed. {last_error}")
 

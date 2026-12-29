@@ -419,13 +419,6 @@
         function quickAddTime(user_id, minutes) {
             adminUserAction({action:'extend_time', user_id, minutes});
         }
-        function setUserTime(user_id) {
-            const value = prompt('Set remaining runtime in minutes (0 to 10080):', '120');
-            if (value === null) return;
-            const minutes = Number(value);
-            if (!Number.isInteger(minutes) || minutes < 0 || minutes > 10080) return showMsg('Enter a whole number from 0 to 10080 minutes.');
-            adminUserAction({action:'set_time', user_id, minutes});
-        }
         function extendUserTime(user_id) {
             const value = prompt('Add runtime minutes for this user (e.g. 60 = 1 hour):', '60');
             if (value === null) return;
@@ -484,7 +477,7 @@
                 if (previous && users.some(u => String(u.id) === previous)) select.value = previous;
                 document.getElementById('credit-users-table').innerHTML = users.map(u =>
                     '<tr class="border-t border-red-500/10"><td class="p-2">' + u.id + '</td><td class="p-2"><b>' + escapeHtml(u.username) + '</b></td><td class="p-2">' + escapeHtml(u.role) + '</td><td class="p-2">' + (u.running ? 'RUNNING · ' : 'STOPPED · ') + (u.rem_min || 0) + ' min</td><td class="p-2"><div class="flex flex-wrap gap-1">' +
-                    (u.role !== 'admin' ? '<button class="px-2 py-1 rounded-lg text-xs" onclick="quickAddTime(' + u.id + ',60)">+1H</button><button class="px-2 py-1 rounded-lg text-xs" onclick="quickAddTime(' + u.id + ',120)">+2H</button><button class="px-2 py-1 rounded-lg text-xs" onclick="quickAddTime(' + u.id + ',1440)">+24H</button><button class="px-2 py-1 rounded-lg text-xs" onclick="setUserTime(' + u.id + ')">SET TIME</button><button class="px-2 py-1 rounded-lg text-xs" onclick="resetUserPassword(' + u.id + ')">🔑 PW</button><button class="px-2 py-1 rounded-lg text-xs text-red-300" onclick="deleteAdminUser(' + u.id + ')">🗑 DELETE</button>' : '<span class="text-xs text-gray-500">Protected admin</span>') + '</div></td></tr>'
+                    (u.role !== 'admin' ? '<button class="px-2 py-1 rounded-lg text-xs" onclick="quickAddTime(' + u.id + ',60)">+1H</button><button class="px-2 py-1 rounded-lg text-xs" onclick="quickAddTime(' + u.id + ',120)">+2H</button><button class="px-2 py-1 rounded-lg text-xs" onclick="quickAddTime(' + u.id + ',1440)">+24H</button><button class="px-2 py-1 rounded-lg text-xs" onclick="resetUserPassword(' + u.id + ')">🔑 PW</button><button class="px-2 py-1 rounded-lg text-xs text-red-300" onclick="deleteAdminUser(' + u.id + ')">🗑 DELETE</button>' : '<span class="text-xs text-gray-500">Protected admin</span>') + '</div></td></tr>'
                 ).join('') || '<tr><td colspan="5" class="p-2 text-gray-500">No users found.</td></tr>';
             } catch(e) { showMsg(e.message || 'USER DATA LOAD FAILED'); }
         }

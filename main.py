@@ -805,6 +805,7 @@ class BotInstance:
         self.bfv_enabled = set()
         self.gf_languages = {}
         self.gf_language_pending = set()
+        self.gf_language_persona = {}
         self.gf_chats = {}
         self.gf_locks = {}
         self.gf_client = None
@@ -1431,6 +1432,7 @@ class BotInstance:
             choice = aliases.get(choice, choice)
             if choice in languages:
                 self.gf_languages[sender_uid] = languages[choice]
+                persona_name = self.gf_language_persona.pop(sender_uid, "GF/BF")
                 # Changing language stops the currently enabled GF/BF mode and voice.
                 self.gf_enabled.discard(sender_uid)
                 self.bf_enabled.discard(sender_uid)
@@ -1439,7 +1441,7 @@ class BotInstance:
                 self.gf_chats.pop(f"gf:{sender_uid}", None)
                 self.gf_chats.pop(f"bf:{sender_uid}", None)
                 self.gf_language_pending.discard(sender_uid)
-                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Language: {languages[choice]} ♡ GF/BF OFF. Use /gf or /bf.")
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{persona_name} language changed to {languages[choice]}! ♡ {persona_name} OFF. Use /{persona_name.lower()} to start.")
             else:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invalid choice. Send 1-9 or a language name.")
             return
@@ -1463,7 +1465,9 @@ class BotInstance:
             return
         if low in ("/gf lang", "/gf language", "/bf lang", "/bf language"):
             self.gf_language_pending.add(sender_uid)
-            menu = ("[00D1FF]AI FRIEND LANGUAGE ☾\n"
+            self.gf_language_persona[sender_uid] = "BF" if low.startswith("/bf") else "GF"
+            persona_name = self.gf_language_persona[sender_uid]
+            menu = (f"[00D1FF]{persona_name} LANGUAGE ☾\n"
                     "[FFFFFF]1. Bangla\n2. English\n3. हिन्दी (Hindi)\n"
                     "4. اردو (Urdu)\n5. العربية (Arabic)\n6. Español (Spanish)\n"
                     "7. Français (French)\n8. Português (Brazil)\n9. Bahasa Indonesia\n"

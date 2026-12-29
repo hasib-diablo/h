@@ -1512,12 +1512,8 @@ class BotInstance:
 [FFFFFF]│ /dare hi                ➜ Hindi challenge
 [FFD700]╰────────────────────────────
 [AAAAAA]   Each challenge includes penalty & difficulty.""",
-                """[FFFFFF]🌐  S O C I A L  &  U T I L I T Y
+                """[FFFFFF]💗  S I N G L E  C O M M A N D S
 [FFD700]╭────────────────────────────
-[FFFFFF]│ /ig <username>          ➜ Instagram profile
-[FFFFFF]│ /tt <username>          ➜ TikTok profile
-[FFFFFF]│ /yt <channel>           ➜ YouTube channel
-[FFFFFF]│ /ai <question>          ➜ Ask AI
 [FFFFFF]│ S I N G L E   C O M M A N D S
 [FFFFFF]│ SINGLE BOY: /gf on       ➜ Start AI girlfriend mode 💗
 [FFFFFF]│ /gf lang                ➜ Select GF language
@@ -1529,6 +1525,13 @@ class BotInstance:
 [FFFFFF]│ /bfv on                 ➜ BF text + male voice
 [FFFFFF]│ /bfv off                ➜ Disable BF voice
 [FFFFFF]│ /bf off                 ➜ Stop BF mode
+[FFD700]╰────────────────────────────""",
+                """[FFFFFF]🌐  S O C I A L  &  U T I L I T Y
+[FFD700]╭────────────────────────────
+[FFFFFF]│ /ig <username>          ➜ Instagram profile
+[FFFFFF]│ /tt <username>          ➜ TikTok profile
+[FFFFFF]│ /yt <channel>           ➜ YouTube channel
+[FFFFFF]│ /ai <question>          ➜ Ask AI
 [FFFFFF]│ /mth <expression>       ➜ Math calculator
 [FFFFFF]│ /math <expression>      ➜ Math alias
 [FFD700]╰────────────────────────────""",

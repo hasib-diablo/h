@@ -1265,61 +1265,66 @@ class BotInstance:
         await self._send_chat_reply(reply_id, chat_type, reply)
 
     async def _gf_reply(self, sender_uid: int, prompt: str, persona: str = "gf") -> str:
-        """Return a context-aware Gemini reply for GF or BF mode."""
+        """Return a context-aware Gemini reply, rotating through configured API keys."""
         import os
-        from gemini_webapi import GeminiClient
+        import aiohttp
 
         session_key = f"{persona}:{sender_uid}"
         lock = self.gf_locks.setdefault(session_key, asyncio.Lock())
         async with lock:
-            if self.gf_client is None:
-                # Accept both the original deployment names and explicit Gemini-prefixed aliases.
-                secure_1psid = (
-                    os.getenv("SECURE_1PSID", "").strip()
-                    or os.getenv("GEMINI_SECURE_1PSID", "").strip()
-                )
-                secure_1psidts = (
-                    os.getenv("SECURE_1PSIDTS", "").strip()
-                    or os.getenv("GEMINI_SECURE_1PSIDTS", "").strip()
-                )
-                if not secure_1psid:
-                    raise RuntimeError(
-                        "Missing SECURE_1PSID (or GEMINI_SECURE_1PSID) environment variable"
-                    )
-                async with self.gf_client_lock:
-                    if self.gf_client is None:
-                        # gemini-webapi accepts the two cookie values positionally.
-                        # Passing a separate cookies keyword is unsupported.
-                        client = GeminiClient(secure_1psid, secure_1psidts or None)
-                        try:
-                            await client.init(timeout=30, auto_close=False, auto_refresh=True)
-                        except Exception:
-                            try:
-                                await client.close()
-                            except Exception:
-                                pass
-                            raise
-                        self.gf_client = client
+            raw_keys = os.getenv("GEMINI_API_KEYS", "")
+            keys = [item.strip() for item in raw_keys.replace("\\n", ",").replace("\\r", ",").replace("\n", ",").split(",") if item.strip()]
+            single_key = os.getenv("GEMINI_API_KEY", "").strip()
+            if single_key and single_key not in keys:
+                keys.insert(0, single_key)
+            if not keys:
+                raise RuntimeError("Missing GEMINI_API_KEY or GEMINI_API_KEYS environment variable")
 
-            chat = self.gf_chats.get(session_key)
-            if chat is None:
-                chat = self.gf_client.start_chat(model=os.getenv("GEMINI_MODEL", "gemini-flash-lite"))
-                self.gf_chats[session_key] = chat
+            history = self.gf_chats.get(session_key)
+            if not isinstance(history, list):
+                history = []
+            if not history:
                 language = self.gf_languages.get(sender_uid, "Bangla")
                 role = ("a warm, sweet, clever AI girlfriend" if persona == "gf" else "a caring, playful, respectful AI boyfriend")
-                prompt = (
-                    f"You are {role} persona. "
-                    f"Reply language preference: {language}. Follow this preference consistently. "
-                    "Be concise, affectionate, natural and relevant. You are an AI, not a real human; "
-                    "be transparent if asked. Respect the user's boundaries and autonomy.\\n\\n" + prompt
+                system_prompt = (
+                    f"You are {role} persona. Reply language preference: {language}. "
+                    "Follow this preference consistently. Be concise, affectionate, natural and relevant. "
+                    "You are an AI, not a real human; be transparent if asked. Respect the user's boundaries and autonomy."
                 )
-            try:
-                response = await chat.send_message(prompt)
-                answer = str(getattr(response, "text", "") or "").strip()
-                return answer or "একটু পরে আবার বলো জান, উত্তরটা ঠিকমতো তৈরি হলো না।"
-            except Exception:
-                self.gf_chats.pop(session_key, None)
-                raise
+                history = [{"role": "user", "parts": [{"text": system_prompt}]},
+                           {"role": "model", "parts": [{"text": "Okay, I will follow that persona and language preference."}]}]
+
+            contents = history + [{"role": "user", "parts": [{"text": prompt}]}]
+            model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+            last_error = "No Gemini API key succeeded"
+            start_index = getattr(self, "_gf_api_key_index", 0) % len(keys)
+            for offset in range(len(keys)):
+                key_index = (start_index + offset) % len(keys)
+                api_key = keys[key_index]
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+                payload = {"contents": contents, "generationConfig": {"temperature": 0.85, "maxOutputTokens": 500}}
+                try:
+                    timeout = aiohttp.ClientTimeout(total=35)
+                    async with aiohttp.ClientSession(timeout=timeout) as session:
+                        async with session.post(url, params={"key": api_key}, json=payload) as response:
+                            body = await response.json(content_type=None)
+                            if response.status >= 400:
+                                detail = body.get("error", {}).get("message", f"HTTP {response.status}") if isinstance(body, dict) else f"HTTP {response.status}"
+                                last_error = f"Gemini key {key_index + 1} failed: {detail[:180]}"
+                                continue
+                    candidates = body.get("candidates", []) if isinstance(body, dict) else []
+                    parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+                    answer = "".join(str(part.get("text", "")) for part in parts if isinstance(part, dict)).strip()
+                    if not answer:
+                        last_error = f"Gemini key {key_index + 1} returned an empty response"
+                        continue
+                    self._gf_api_key_index = key_index
+                    self.gf_chats[session_key] = contents + [{"role": "model", "parts": [{"text": answer}]}]
+                    return answer
+                except Exception as exc:
+                    last_error = f"Gemini key {key_index + 1} request failed: {type(exc).__name__}: {str(exc)[:140]}"
+            self.gf_chats.pop(session_key, None)
+            raise RuntimeError(f"All configured Gemini API keys failed. {last_error}")
 
     async def _gf_voice_reply(self, sender_uid: int, text: str, reply_id: int, chat_type: int, persona: str = "gf"):
         """Speak the GF/BF reply in the active team voice room."""

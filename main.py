@@ -800,7 +800,9 @@ class BotInstance:
         self.music_playlist = []
         self.temp_search_results = []
         self.gf_enabled = set()
+        self.bf_enabled = set()
         self.gfv_enabled = set()
+        self.bfv_enabled = set()
         self.gf_languages = {}
         self.gf_language_pending = set()
         self.gf_chats = {}
@@ -1262,12 +1264,12 @@ class BotInstance:
         reply = f"[00FF00]Joined team {team_code} & playing music!" if ok else f"[FF0000]Join failed: {msg}"
         await self._send_chat_reply(reply_id, chat_type, reply)
 
-    async def _gf_reply(self, sender_uid: int, prompt: str) -> str:
-        """Return a context-aware Gemini reply for one player."""
+    async def _gf_reply(self, sender_uid: int, prompt: str, persona: str = "gf") -> str:
+        """Return a context-aware Gemini reply for GF or BF mode."""
         import os
         from gemini_webapi import GeminiClient
 
-        session_key = str(sender_uid)
+        session_key = f"{persona}:{sender_uid}"
         lock = self.gf_locks.setdefault(session_key, asyncio.Lock())
         async with lock:
             if self.gf_client is None:
@@ -1293,11 +1295,12 @@ class BotInstance:
                 chat = self.gf_client.start_chat(model=os.getenv("GEMINI_MODEL", "gemini-flash-lite"))
                 self.gf_chats[session_key] = chat
                 language = self.gf_languages.get(sender_uid, "Auto (follow my language)")
+                role = ("a warm, sweet, clever AI girlfriend" if persona == "gf" else "a caring, playful, respectful AI boyfriend")
                 prompt = (
-                    "You are Far iha, a warm, sweet, clever AI girlfriend persona. "
+                    f"You are {role} persona. "
                     f"Reply language preference: {language}. Follow this preference consistently. "
                     "Be concise, affectionate, natural and relevant. You are an AI, not a real human; "
-                    "be transparent if asked. Respect the user’s boundaries and autonomy.\\n\\n" + prompt
+                    "be transparent if asked. Respect the user's boundaries and autonomy.\\n\\n" + prompt
                 )
             try:
                 response = await chat.send_message(prompt)
@@ -1307,20 +1310,22 @@ class BotInstance:
                 self.gf_chats.pop(session_key, None)
                 raise
 
-    async def _gf_voice_reply(self, sender_uid: int, text: str, reply_id: int, chat_type: int):
-        """Speak the GF text in the active team voice room using the selected GF language."""
+    async def _gf_voice_reply(self, sender_uid: int, text: str, reply_id: int, chat_type: int, persona: str = "gf"):
+        """Speak the GF/BF reply in the active team voice room."""
         import os
         language = self.gf_languages.get(sender_uid, "Bangla")
-        voices = {
-            "Bangla": "bn-BD-NabanitaNeural",
-            "English": "en-US-JennyNeural",
-            "Hindi": "hi-IN-SwaraNeural",
-            "Urdu": "ur-PK-UzmaNeural",
-            "Arabic": "ar-EG-SalmaNeural",
-            "Spanish": "es-ES-ElviraNeural",
+        voices = ({
+            "Bangla": "bn-BD-NabanitaNeural", "English": "en-US-JennyNeural",
+            "Hindi": "hi-IN-SwaraNeural", "Urdu": "ur-PK-UzmaNeural",
+            "Arabic": "ar-EG-SalmaNeural", "Spanish": "es-ES-ElviraNeural",
             "French": "fr-FR-DeniseNeural",
-        }
-        voice = voices.get(language, "bn-BD-NabanitaNeural")
+        } if persona == "gf" else {
+            "Bangla": "bn-BD-PradeepNeural", "English": "en-US-GuyNeural",
+            "Hindi": "hi-IN-MadhurNeural", "Urdu": "ur-PK-AsadNeural",
+            "Arabic": "ar-EG-ShakirNeural", "Spanish": "es-ES-AlvaroNeural",
+            "French": "fr-FR-HenriNeural",
+        })
+        voice = voices.get(language, "bn-BD-PradeepNeural" if persona == "bf" else "bn-BD-NabanitaNeural")
         udp = self._active_voice_client
         if udp is None or getattr(udp, "transport", None) is None or not getattr(udp, "is_running", False):
             await self._send_chat_reply(reply_id, chat_type, "[FFFF00]💗 Text reply sent, but GF voice needs an active Team Voice connection. Use /join and connect to team voice.")
@@ -1394,43 +1399,69 @@ class BotInstance:
         if low in ("/gfv on", "/gfv"):
             self.gfv_enabled.add(sender_uid)
             self.gf_enabled.add(sender_uid)
-            await self._send_chat_reply(reply_id, chat_type, "[00FF00]GF Voice ON 💗 GF will reply with text and speak in Team Voice. Use /gf lang to select voice language; /gfv off to disable voice.")
+            await self._send_chat_reply(reply_id, chat_type, "[00FF00]GF Voice ON 💗 Use /gf lang for language; /gfv off to disable voice.")
             return
         if low == "/gfv off":
             self.gfv_enabled.discard(sender_uid)
             await self._send_chat_reply(reply_id, chat_type, "[FFFF00]GF Voice OFF. Text GF mode remains available.")
             return
-        if low == "/gf lang" or low == "/gf language":
+        if low in ("/bfv on", "/bfv"):
+            self.bfv_enabled.add(sender_uid)
+            self.bf_enabled.add(sender_uid)
+            await self._send_chat_reply(reply_id, chat_type, "[00FF00]BF Voice ON 💙 Use /bf lang for language; /bfv off to disable voice.")
+            return
+        if low == "/bfv off":
+            self.bfv_enabled.discard(sender_uid)
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]BF Voice OFF. Text BF mode remains available.")
+            return
+        if low in ("/gf lang", "/gf language", "/bf lang", "/bf language"):
             self.gf_language_pending.add(sender_uid)
-            menu = ("[FFB6C1]💗 GF LANGUAGE MENU 💗\n"
-                    "[FFFFFF]1. বাংলা (Bangla)\n2. English\n3. हिन्दी (Hindi)\n"
-                    "4. اردو (Urdu)\n5. العربية (Arabic)\n6. Español (Spanish)\n"
-                    "7. Français (French)\n8. Auto (follow my language)\n"
+            menu = ("[00D1FF]AI FRIEND LANGUAGE MENU 💬\\n"
+                    "[FFFFFF]1. বাংলা (Bangla)\\n2. English\\n3. हिन्दी (Hindi)\\n"
+                    "4. اردو (Urdu)\\n5. العربية (Arabic)\\n6. Español (Spanish)\\n"
+                    "7. Français (French)\\n8. Auto (follow my language)\\n"
                     "[FFD700]Reply with a number or language name.")
             await self._send_chat_reply(reply_id, chat_type, menu)
             return
         if low in ("/gf on", "/gf"):
+            self.bf_enabled.discard(sender_uid)
             self.gf_enabled.add(sender_uid)
-            await self._send_chat_reply(reply_id, chat_type, "[00FF00]GF mode ON 💗 Use /gf lang to choose reply language; /gf off to stop.")
+            await self._send_chat_reply(reply_id, chat_type, "[00FF00]GF mode ON 💗 Use /gf lang; /gf off to stop.")
             return
-        elif low == "/gf off":
+        if low == "/gf off":
             self.gf_enabled.discard(sender_uid)
+            self.gfv_enabled.discard(sender_uid)
             self.gf_language_pending.discard(sender_uid)
-            self.gf_chats.pop(str(sender_uid), None)
-            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]GF mode OFF")
+            self.gf_chats.pop(f"gf:{sender_uid}", None)
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]GF mode OFF.")
             return
-        elif sender_uid in self.gf_enabled and not low.startswith("/"):
+        if low in ("/bf on", "/bf"):
+            self.gf_enabled.discard(sender_uid)
+            self.bf_enabled.add(sender_uid)
+            await self._send_chat_reply(reply_id, chat_type, "[00FF00]BF mode ON 💙 Use /bf lang; /bf off to stop.")
+            return
+        if low == "/bf off":
+            self.bf_enabled.discard(sender_uid)
+            self.bfv_enabled.discard(sender_uid)
+            self.gf_language_pending.discard(sender_uid)
+            self.gf_chats.pop(f"bf:{sender_uid}", None)
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]BF mode OFF.")
+            return
+        persona = "bf" if sender_uid in self.bf_enabled else ("gf" if sender_uid in self.gf_enabled else None)
+        if persona and not low.startswith("/"):
             try:
-                answer = await self._gf_reply(sender_uid, cmd)
+                answer = await self._gf_reply(sender_uid, cmd, persona=persona)
+                prefix = "[87CEFA]💙 " if persona == "bf" else "[FFB6C1]💗 "
                 for start in range(0, min(len(answer), 2400), 700):
-                    await self._send_chat_reply(reply_id, chat_type, "[FFB6C1]💗 " + answer[start:start + 700])
+                    await self._send_chat_reply(reply_id, chat_type, prefix + answer[start:start + 700])
                     if start + 700 < min(len(answer), 2400):
                         await asyncio.sleep(0.25)
-                if sender_uid in self.gfv_enabled:
-                    await self._gf_voice_reply(sender_uid, answer, reply_id, chat_type)
+                voice_on = sender_uid in (self.bfv_enabled if persona == "bf" else self.gfv_enabled)
+                if voice_on:
+                    await self._gf_voice_reply(sender_uid, answer, reply_id, chat_type, persona=persona)
             except Exception as exc:
-                print(f"[{self.uid[:8]}] [GF ERROR] {type(exc).__name__}")
-                await self._send_chat_reply(reply_id, chat_type, "[FF0000]GF AI unavailable. Check Gemini cookie environment variables and try again.")
+                print(f"[{self.uid[:8]}] [{persona.upper()} ERROR] {type(exc).__name__}")
+                await self._send_chat_reply(reply_id, chat_type, f"[FF0000]{persona.upper()} AI unavailable. Check Gemini cookie environment variables and try again.")
             return
         if low in ("/help", "/cmds", "?help"):
             help_sections = (

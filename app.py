@@ -393,6 +393,78 @@ def admin_active_users():
     return out
 
 
+@app.post("/api/admin/action")
+@admin_required
+def admin_file_action():
+    data = request.get_json(silent=True) or {}
+    action = str(data.get("action", "")).lower()
+
+    # Keep the explorer inside the application source tree and exclude secrets,
+    # databases, user data, virtual environments and repository metadata.
+    blocked_dirs = {".git", ".venv", "venv", "__pycache__", "data", "users", "node_modules"}
+    blocked_names = {".env", ".env.local", ".env.production", "admin_credentials.txt"}
+    allowed_suffixes = {".py", ".html", ".css", ".js", ".json", ".txt", ".md", ".toml", ".yml", ".yaml"}
+
+    def safe_file_path(raw):
+        rel = Path(str(raw or "").replace("\\", "/"))
+        if rel.is_absolute() or not rel.parts or any(part in ("", ".", "..") for part in rel.parts):
+            raise ValueError("Invalid file path")
+        if any(part in blocked_dirs for part in rel.parts) or rel.name.lower() in blocked_names:
+            raise ValueError("Access to this path is blocked")
+        if rel.suffix.lower() not in allowed_suffixes:
+            raise ValueError("This file type is not editable")
+        target = (ROOT / rel).resolve()
+        if ROOT not in target.parents or target.is_symlink():
+            raise ValueError("Invalid file path")
+        return target, rel.as_posix()
+
+    if action == "list_files":
+        files = []
+        for path in ROOT.rglob("*"):
+            try:
+                rel = path.relative_to(ROOT)
+                if any(part in blocked_dirs for part in rel.parts) or path.is_symlink():
+                    continue
+                if path.is_file() and path.name.lower() not in blocked_names and path.suffix.lower() in allowed_suffixes:
+                    files.append(rel.as_posix())
+            except (OSError, ValueError):
+                continue
+        return jsonify(status="success", files=sorted(files)[:1000])
+
+    if action == "read":
+        try:
+            path, rel = safe_file_path(data.get("filename"))
+            if not path.is_file():
+                return jsonify(status="error", message="File not found"), 404
+            if path.stat().st_size > 1_000_000:
+                return jsonify(status="error", message="File is too large to open"), 413
+            return jsonify(status="success", content=path.read_text(encoding="utf-8", errors="replace"))
+        except ValueError as exc:
+            return jsonify(status="error", message=str(exc)), 400
+        except OSError:
+            return jsonify(status="error", message="Unable to read file"), 500
+
+    if action == "write":
+        try:
+            path, rel = safe_file_path(data.get("filename"))
+            content = data.get("content")
+            if not isinstance(content, str) or len(content.encode("utf-8")) > 1_000_000:
+                return jsonify(status="error", message="Invalid content or file exceeds 1 MB"), 400
+            if not path.is_file():
+                return jsonify(status="error", message="File not found"), 404
+            path.write_text(content, encoding="utf-8")
+            return jsonify(status="success", message=f"Saved {rel}")
+        except ValueError as exc:
+            return jsonify(status="error", message=str(exc)), 400
+        except OSError:
+            app.logger.exception("Admin file write failed")
+            return jsonify(status="error", message="Unable to save file"), 500
+
+    if action == "broadcast":
+        return jsonify(status="error", message="Broadcast is not configured"), 501
+    return jsonify(status="error", message="Unsupported file action"), 400
+
+
 @app.get("/api/admin/user-logs")
 @admin_required
 def admin_user_logs():

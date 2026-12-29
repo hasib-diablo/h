@@ -223,7 +223,9 @@ def home():
 
 @app.get("/login")
 def login_page():
-    if current_user(): return redirect("/")
+    u = current_user()
+    if u:
+        return redirect("/admin" if u["role"] == "admin" else "/")
     return render_template("login.html")
 
 
@@ -241,7 +243,10 @@ def admin_login_page():
 @app.get("/admin")
 def admin_page():
     u = current_user()
-    if not u or u["role"] != "admin": return redirect("/login")
+    if not u:
+        return redirect("/login?next=/admin")
+    if u["role"] != "admin":
+        return redirect("/")
     return render_template("admin.html")
 
 

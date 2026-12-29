@@ -1518,11 +1518,16 @@ class BotInstance:
 [FFFFFF]│ /tt <username>          ➜ TikTok profile
 [FFFFFF]│ /yt <channel>           ➜ YouTube channel
 [FFFFFF]│ /ai <question>          ➜ Ask AI
-[FFFFFF]│ /gf on                  ➜ Start AI girlfriend text mode
+[FFFFFF]│ SINGLE BOY: /gf on       ➜ Start AI girlfriend mode 💗
 [FFFFFF]│ /gf lang                ➜ Select GF language
-[FFFFFF]│ /gfv on                 ➜ GF voice + text replies
+[FFFFFF]│ /gfv on                 ➜ GF text + female voice
 [FFFFFF]│ /gfv off                ➜ Disable GF voice
-[FFFFFF]│ /gf off                 ➜ Stop AI girlfriend mode
+[FFFFFF]│ /gf off                 ➜ Stop GF mode
+[FFFFFF]│ SINGLE GIRL: /bf on     ➜ Start AI boyfriend mode 💙
+[FFFFFF]│ /bf lang                ➜ Select BF language
+[FFFFFF]│ /bfv on                 ➜ BF text + male voice
+[FFFFFF]│ /bfv off                ➜ Disable BF voice
+[FFFFFF]│ /bf off                 ➜ Stop BF mode
 [FFFFFF]│ /mth <expression>       ➜ Math calculator
 [FFFFFF]│ /math <expression>      ➜ Math alias
 [FFD700]╰────────────────────────────""",

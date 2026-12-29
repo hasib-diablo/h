@@ -1700,6 +1700,7 @@ class BotInstance:
                           f"[C][B][FFFFFF]Following  : [00F2EA]{user.get('following', 0)}\n"
                           f"[C][B][FFFFFF]Likes      : [00F2EA]{user.get('hearts', 0)}\n"
                           f"[C][B][FFFFFF]Videos     : [00F2EA]{user.get('videos', 0)}\n"
+                          f"[C][B][FFFFFF]Signature  : [FF0050]{str(user.get('signature') or user.get('bio') or 'N/A')[:100]}\n"
                           f"[C][B][FFFFFF]Private    : [FF0050]{user.get('is_private', 'N/A')}\n"
                           "[C][B][FF0050]━━━━━━━━━━━━━━━━━━")
                 await self._send_chat_reply(reply_id, chat_type, result[:1800])
@@ -1725,11 +1726,18 @@ class BotInstance:
                           "[C][B][FF0033]━━━━━━━━━━━━━━━━━━\n"
                           f"[C][B][FFFFFF]Channel     : [FF0033]{data.get('channel_name', channel)}\n"
                           f"[C][B][FFFFFF]Channel ID  : [FF0033]{data.get('channel_id', 'N/A')}\n"
-                          f"[C][B][FFFFFF]Subscribers : [FF0033]{data.get('subscribers', 'N/A')}\n"
-                          f"[C][B][FFFFFF]Total Views : [FF0033]{data.get('total_views', 'N/A')}\n"
-                          f"[C][B][FFFFFF]Description : [FF0033]{str(data.get('description', ''))[:500]}\n"
+                          f"[C][B][FFFFFF]Subscribers : [FF0033]{data.get('subscribers') if data.get('subscribers') is not None else 'N/A'}\n"
+                          f"[C][B][FFFFFF]Total Views : [FF0033]{data.get('total_views') if data.get('total_views') is not None else 'N/A'}\n"
                           "[C][B][FF0033]━━━━━━━━━━━━━━━━━━")
-                await self._send_chat_reply(reply_id, chat_type, result[:1800])
+                await self._send_chat_reply(reply_id, chat_type, result[:1500])
+                description = str(data.get("description") or "").strip()
+                if description and description.lower() not in ("none", "null", "n/a"):
+                    await asyncio.sleep(0.5)
+                    await self._send_chat_reply(
+                        reply_id, chat_type,
+                        "[B][C][FFD700]📝 CHANNEL DESCRIPTION\n"
+                        f"[B][C][FFFFFF]{description[:900]}"
+                    )
             except Exception as exc:
                 await self._send_chat_reply(reply_id, chat_type, f"[FF0000]YouTube lookup failed: {str(exc)[:180]}")
         elif low in ("/mth", "/math") or low.startswith(("/mth ", "/math ")):

@@ -1305,7 +1305,7 @@ class BotInstance:
             if chat is None:
                 chat = self.gf_client.start_chat(model=os.getenv("GEMINI_MODEL", "gemini-flash-lite"))
                 self.gf_chats[session_key] = chat
-                language = self.gf_languages.get(sender_uid, "Auto (follow my language)")
+                language = self.gf_languages.get(sender_uid, "Bangla")
                 role = ("a warm, sweet, clever AI girlfriend" if persona == "gf" else "a caring, playful, respectful AI boyfriend")
                 prompt = (
                     f"You are {role} persona. "
@@ -1329,12 +1329,12 @@ class BotInstance:
             "Bangla": "bn-BD-NabanitaNeural", "English": "en-US-JennyNeural",
             "Hindi": "hi-IN-SwaraNeural", "Urdu": "ur-PK-UzmaNeural",
             "Arabic": "ar-EG-SalmaNeural", "Spanish": "es-ES-ElviraNeural",
-            "French": "fr-FR-DeniseNeural",
+            "French": "fr-FR-DeniseNeural", "Portuguese (Brazil)": "pt-BR-FranciscaNeural", "Indonesian": "id-ID-GadisNeural",
         } if persona == "gf" else {
             "Bangla": "bn-BD-PradeepNeural", "English": "en-US-GuyNeural",
             "Hindi": "hi-IN-MadhurNeural", "Urdu": "ur-PK-AsadNeural",
             "Arabic": "ar-EG-ShakirNeural", "Spanish": "es-ES-AlvaroNeural",
-            "French": "fr-FR-HenriNeural",
+            "French": "fr-FR-HenriNeural", "Portuguese (Brazil)": "pt-BR-AntonioNeural", "Indonesian": "id-ID-ArdiNeural",
         })
         voice = voices.get(language, "bn-BD-PradeepNeural" if persona == "bf" else "bn-BD-NabanitaNeural")
         udp = self._active_voice_client
@@ -1395,9 +1395,9 @@ class BotInstance:
         print(f"[{self.uid[:8]}] [CHAT] uid={sender_uid} chat_id={chat_id} type={chat_type} msg={cmd}")
         low = cmd.lower()
         if sender_uid in self.gf_language_pending and not low.startswith("/"):
-            languages = {"1": "Bangla", "2": "English", "3": "Hindi", "4": "Urdu", "5": "Arabic", "6": "Spanish", "7": "French", "8": "Auto (follow my language)"}
+            languages = {"1": "Bangla", "2": "English", "3": "Hindi", "4": "Urdu", "5": "Arabic", "6": "Spanish", "7": "French", "8": "Portuguese (Brazil)", "9": "Indonesian"}
             choice = cmd.strip().lower()
-            aliases = {"bn": "1", "bangla": "1", "en": "2", "english": "2", "hi": "3", "hindi": "3", "ur": "4", "urdu": "4", "ar": "5", "arabic": "5", "es": "6", "spanish": "6", "fr": "7", "french": "7", "auto": "8"}
+            aliases = {"bn": "1", "bangla": "1", "en": "2", "english": "2", "hi": "3", "hindi": "3", "ur": "4", "urdu": "4", "ar": "5", "arabic": "5", "es": "6", "spanish": "6", "fr": "7", "french": "7", "pt": "8", "portuguese": "8", "brazil": "8", "brazilian portuguese": "8", "id": "9", "indonesian": "9", "bahasa": "9"}
             choice = aliases.get(choice, choice)
             if choice in languages:
                 self.gf_languages[sender_uid] = languages[choice]
@@ -1405,7 +1405,7 @@ class BotInstance:
                 self.gf_language_pending.discard(sender_uid)
                 await self._send_chat_reply(reply_id, chat_type, f"[00FF00]GF language set: {languages[choice]} 💗")
             else:
-                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invalid choice. Send 1-8 or a language name.")
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invalid choice. Send 1-9 or a language name.")
             return
         if low in ("/gfv on", "/gfv"):
             self.gfv_enabled.add(sender_uid)
@@ -1427,10 +1427,10 @@ class BotInstance:
             return
         if low in ("/gf lang", "/gf language", "/bf lang", "/bf language"):
             self.gf_language_pending.add(sender_uid)
-            menu = ("[00D1FF]AI FRIEND LANGUAGE MENU 💬\\n"
-                    "[FFFFFF]1. বাংলা (Bangla)\\n2. English\\n3. हिन्दी (Hindi)\\n"
-                    "4. اردو (Urdu)\\n5. العربية (Arabic)\\n6. Español (Spanish)\\n"
-                    "7. Français (French)\\n8. Auto (follow my language)\\n"
+            menu = ("[00D1FF]AI FRIEND LANGUAGE MENU 💬\n"
+                    "[FFFFFF]1. বাংলা (Bangla)\n2. English\n3. हिन्दी (Hindi)\n"
+                    "4. اردو (Urdu)\n5. العربية (Arabic)\n6. Español (Spanish)\n"
+                    "7. Français (French)\n8. Português (Brazil)\n9. Bahasa Indonesia\n"
                     "[FFD700]Reply with a number or language name.")
             await self._send_chat_reply(reply_id, chat_type, menu)
             return

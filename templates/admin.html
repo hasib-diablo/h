@@ -218,6 +218,20 @@
           #task-pool-list{height:230px;max-height:230px}
         }
 
+        /* Final scroll + file explorer layout fixes */
+        body { height:100dvh !important; min-height:0 !important; overflow:hidden !important; }
+        #main-ui.main-container { display:block !important; height:calc(100dvh - 86px); min-height:0 !important; overflow-y:auto !important; overflow-x:hidden !important; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#a83232 #171111; padding-bottom:48px !important; }
+        #main-ui.main-container::-webkit-scrollbar { width:8px; }
+        #main-ui.main-container::-webkit-scrollbar-thumb { background:#a83232; border-radius:10px; }
+        #main-ui > section { max-height:none !important; min-height:0 !important; overflow:visible !important; }
+        #file-workspace { display:none; }
+        #file-workspace.open { display:flex !important; flex:0 0 auto; height:min(72vh,760px); min-height:420px; overflow:hidden; scroll-margin-top:14px; }
+        #file-workspace .file-sidebar { min-height:0; overflow:hidden; }
+        #file-list { min-height:0; overflow-y:auto !important; overscroll-behavior:contain; }
+        #file-workspace .editor-area { min-height:0; overflow:hidden; }
+        #file-workspace #editor { min-height:0; height:100%; flex:1 1 auto; overflow:auto; }
+        @media (max-width:900px) { #main-ui.main-container { height:calc(100dvh - 78px); } #file-workspace.open { height:auto; min-height:620px; flex-direction:column; overflow:visible; } #file-workspace .file-sidebar { width:100%; min-width:0; height:210px; min-height:210px; } #file-workspace .editor-area { width:100%; min-height:390px; } #file-workspace #editor { min-height:300px; } }
+        @media (max-width:640px) { #main-ui.main-container { height:calc(100dvh - 72px); padding-bottom:36px !important; } #file-workspace.open { min-height:0; gap:10px; } #file-workspace .file-sidebar { height:190px; min-height:190px; } #file-workspace .editor-area { min-height:58vh; } #file-workspace #editor { min-height:44vh; } }
     </style>
 </head>
 <body>
@@ -318,27 +332,17 @@
         }
 
         async function refreshFiles() {
+            const list = document.getElementById('file-list');
+            list.innerHTML = '<div class="p-3 text-xs text-gray-400">Loading files…</div>';
             try {
-                const res = await fetch('/api/admin/action', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ action: 'list_files', passkey: currentPass })
-                });
+                const res = await fetch('/api/admin/action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'list_files'})});
                 const data = await res.json();
-                if(data.status === 'success') {
-                    const list = document.getElementById('file-list');
-                    list.innerHTML = data.files.map(f => `
-                        <div class="file-item ${currentFile === f ? 'active-file' : ''}" data-file="${encodeURIComponent(f)}">
-                            📄 ${f}
-                        </div>
-                    `).join('');
-                    list.querySelectorAll('[data-file]').forEach(el => {
-                        el.addEventListener('click', () => loadFile(decodeURIComponent(el.dataset.file)));
-                    });
-                }
-            } catch(e) { showMsg("SCAN FAILED"); }
+                if (!res.ok || data.status !== 'success') throw new Error(data.message || 'File list request failed');
+                const files = Array.isArray(data.files) ? data.files : [];
+                list.innerHTML = files.map(name => '<div class="file-item ' + (currentFile === name ? 'active-file' : '') + '" data-file="' + encodeURIComponent(name) + '" title="' + escapeHtml(name) + '">📄 ' + escapeHtml(name) + '</div>').join('') || '<div class="p-3 text-xs text-gray-400">No editable files found.</div>';
+                list.querySelectorAll('[data-file]').forEach(el => el.addEventListener('click', () => loadFile(decodeURIComponent(el.dataset.file))));
+            } catch(e) { list.innerHTML = '<div class="p-3 text-xs text-red-300">' + escapeHtml(e.message || 'SCAN FAILED') + '</div>'; showMsg(e.message || 'SCAN FAILED'); }
         }
-
         async function loadFile(name) {
             currentFile = name;
             document.getElementById('active-file-name').innerText = "PATH: /" + name;
@@ -351,10 +355,11 @@
                     body: JSON.stringify({ action: 'read', filename: name, passkey: currentPass })
                 });
                 const data = await res.json();
+                if (!res.ok || data.status !== 'success') throw new Error(data.message || 'Unable to open file');
                 document.getElementById('editor').value = data.content || "";
                 document.getElementById('status-tag').innerText = "READY";
                 refreshFiles();
-            } catch(e) { document.getElementById('status-tag').innerText = "ERROR"; }
+            } catch(e) { document.getElementById('status-tag').innerText = "ERROR"; showMsg(e.message || "FILE OPEN FAILED"); }
         }
 
         async function saveFile() {
@@ -579,7 +584,6 @@
             } catch(e) { showMsg(e.message); }
         }
 
-        refreshFiles();
         loadCreditAdmin();
         setInterval(loadCreditAdmin, 5000);
         setInterval(() => { if (document.getElementById('user-log-select')?.value) loadSelectedUserLogs(); }, 5000);

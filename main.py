@@ -1288,8 +1288,10 @@ class BotInstance:
                 role = ("a warm, sweet, clever AI girlfriend" if persona == "gf" else "a caring, playful, respectful AI boyfriend")
                 system_prompt = (
                     f"You are {role} persona. Reply language preference: {language}. "
-                    "Follow this preference consistently. Be concise, affectionate, natural and relevant. "
-                    "You are an AI, not a real human; be transparent if asked. Respect the user's boundaries and autonomy."
+                    "Reply in 1-2 very short sentences, maximum 160 characters total. "
+                    "Use plain text only; never use emoji or long explanations. "
+                    "Only use these symbols when suitable: ♡ ☹ ☾ ★ ☘︎ ✿ ❣. "
+                    "You are an AI, not a real human; be transparent if asked. Respect boundaries."
                 )
                 history = [{"role": "user", "parts": [{"text": system_prompt}]},
                            {"role": "model", "parts": [{"text": "Okay, I will follow that persona and language preference."}]}]
@@ -1306,7 +1308,7 @@ class BotInstance:
                 api_key = keys[key_index]
                 for model in models:
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-                    payload = {"contents": contents, "generationConfig": {"temperature": 0.85, "maxOutputTokens": 500}}
+                    payload = {"contents": contents, "generationConfig": {"temperature": 0.65, "maxOutputTokens": 120}}
                     try:
                         timeout = aiohttp.ClientTimeout(total=35)
                         async with aiohttp.ClientSession(timeout=timeout) as session:
@@ -1425,7 +1427,7 @@ class BotInstance:
         if low in ("/gfv on", "/gfv"):
             self.gfv_enabled.add(sender_uid)
             self.gf_enabled.add(sender_uid)
-            await self._send_chat_reply(reply_id, chat_type, "[00FF00]GF Voice ON 💗 Use /gf lang for language; /gfv off to disable voice.")
+            await self._send_chat_reply(reply_id, chat_type, "[00FF00]GF Voice ON ♡ /gfv off")
             return
         if low == "/gfv off":
             self.gfv_enabled.discard(sender_uid)
@@ -1434,7 +1436,7 @@ class BotInstance:
         if low in ("/bfv on", "/bfv"):
             self.bfv_enabled.add(sender_uid)
             self.bf_enabled.add(sender_uid)
-            await self._send_chat_reply(reply_id, chat_type, "[00FF00]BF Voice ON 💙 Use /bf lang for language; /bfv off to disable voice.")
+            await self._send_chat_reply(reply_id, chat_type, "[00FF00]BF Voice ON ☾ /bfv off")
             return
         if low == "/bfv off":
             self.bfv_enabled.discard(sender_uid)
@@ -1452,7 +1454,7 @@ class BotInstance:
         if low in ("/gf on", "/gf"):
             self.bf_enabled.discard(sender_uid)
             self.gf_enabled.add(sender_uid)
-            await self._send_chat_reply(reply_id, chat_type, "[00FF00]GF mode ON 💗 Use /gf lang; /gf off to stop.")
+            await self._send_chat_reply(reply_id, chat_type, "[00FF00]GF ON ♡ /gf lang | /gf off")
             return
         if low == "/gf off":
             self.gf_enabled.discard(sender_uid)
@@ -1464,7 +1466,7 @@ class BotInstance:
         if low in ("/bf on", "/bf"):
             self.gf_enabled.discard(sender_uid)
             self.bf_enabled.add(sender_uid)
-            await self._send_chat_reply(reply_id, chat_type, "[00FF00]BF mode ON 💙 Use /bf lang; /bf off to stop.")
+            await self._send_chat_reply(reply_id, chat_type, "[00FF00]BF ON ☾ /bf lang | /bf off")
             return
         if low == "/bf off":
             self.bf_enabled.discard(sender_uid)
@@ -1477,11 +1479,9 @@ class BotInstance:
         if persona and not low.startswith("/"):
             try:
                 answer = await self._gf_reply(sender_uid, cmd, persona=persona)
-                prefix = "[87CEFA]💙 " if persona == "bf" else "[FFB6C1]💗 "
-                for start in range(0, min(len(answer), 2400), 700):
-                    await self._send_chat_reply(reply_id, chat_type, prefix + answer[start:start + 700])
-                    if start + 700 < min(len(answer), 2400):
-                        await asyncio.sleep(0.25)
+                prefix = "[87CEFA]☾ " if persona == "bf" else "[FFB6C1]♡ "
+                short_answer = answer[:160].strip()
+                await self._send_chat_reply(reply_id, chat_type, prefix + short_answer)
                 voice_on = sender_uid in (self.bfv_enabled if persona == "bf" else self.gfv_enabled)
                 if voice_on:
                     await self._gf_voice_reply(sender_uid, answer, reply_id, chat_type, persona=persona)

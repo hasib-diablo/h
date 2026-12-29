@@ -1264,84 +1264,42 @@ async def check_banned(player_id):
 
 
 async def get_player_info(player_id):
-    """Fetch player info from the primary API, then the uploaded-file fallback API."""
+    """Fetch player details from the requested OB56 DIABLO API."""
     uid = str(player_id).strip()
-    timeout = aiohttp.ClientTimeout(total=12, connect=5, sock_read=8)
-    errors = []
-
-    # Primary endpoint already used by the active DIABLO command.
+    if not uid.isdigit():
+        return False, "A valid numeric player UID is required."
+    timeout = aiohttp.ClientTimeout(total=18, connect=6, sock_read=12)
     try:
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.get(
-                "https://das-ff-info.netlify.app/info",
-                params={"uid": uid},
-                headers={"Accept": "application/json", "User-Agent": "DIABLO-Bot/1.0"},
-                ssl=False
-            ) as response:
-                body = await response.text()
-                if response.status == 200:
-                    try:
-                        payload = json.loads(body)
-                    except Exception:
-                        payload = None
-                    if isinstance(payload, dict):
-                        for wrapper in ("data", "result", "playerInfo", "player_info"):
-                            if isinstance(payload.get(wrapper), dict):
-                                payload = payload[wrapper]
-                                break
-                        if payload and payload.get("status") != "error":
-                            return True, payload
-                        errors.append(str(payload.get("message") or "Primary API returned no player data."))
-                    else:
-                        errors.append("Primary API returned invalid JSON.")
-                else:
-                    errors.append(f"Primary API HTTP {response.status}.")
-    except asyncio.TimeoutError:
-        errors.append("Primary API timed out.")
-    except aiohttp.ClientError as exc:
-        errors.append(f"Primary API connection error: {str(exc)[:80]}")
-    except Exception as exc:
-        errors.append(f"Primary API error: {str(exc)[:80]}")
-
-    # Fallback endpoint copied from the uploaded main (4).py source.
-    try:
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.get(
-                "https://nirob-x-info.vercel.app/info",
-                params={"uid": uid},
-                headers={"Accept": "application/json", "User-Agent": "DIABLO-Bot/1.0"},
-                ssl=False
-            ) as response:
-                body = await response.text()
+            async with session.get("https://mehedi-info-api-ob56.onrender.com/info",
+                                   params={"uid": uid},
+                                   headers={"Accept": "application/json", "User-Agent": "DIABLO-Bot/1.0"},
+                                   ssl=False) as response:
                 if response.status != 200:
-                    return False, "Both player-info APIs failed. " + " ".join(errors) + f" Fallback HTTP {response.status}."
-                try:
-                    payload = json.loads(body)
-                except Exception:
-                    return False, "Fallback player-info API returned invalid JSON."
-                if not isinstance(payload, dict):
-                    return False, "Fallback player-info API returned an unexpected response format."
-                for wrapper in ("data", "result", "playerInfo", "player_info"):
-                    if isinstance(payload.get(wrapper), dict):
-                        payload = payload[wrapper]
-                        break
-                if payload.get("status") == "error" or not payload:
-                    return False, str(payload.get("message") or "Player information was not found by either API.")
-                return True, payload
+                    return False, f"Player info API HTTP {response.status}."
+                payload = await response.json(content_type=None)
+        if not isinstance(payload, dict) or str(payload.get("status", "")).lower() != "success":
+            return False, str(payload.get("message") or "Player information was not found.") if isinstance(payload, dict) else "Invalid API response."
+        player = payload.get("player")
+        if not isinstance(player, dict):
+            return False, "Player info API response is missing player data."
+        return True, {"player": player, "fetched_at": payload.get("fetched_at"), "all_fields": payload.get("all_fields")}
     except asyncio.TimeoutError:
-        return False, "Both player-info APIs timed out. Please try again shortly."
-    except aiohttp.ClientError as exc:
-        return False, "Both player-info APIs failed. " + " ".join(errors) + f" Fallback connection error: {str(exc)[:80]}"
+        return False, "Player info API timed out. Please try again."
     except Exception as exc:
-        return False, "Both player-info APIs failed. " + " ".join(errors) + f" Fallback error: {str(exc)[:80]}"
-    except Exception as e:
-        return False, f"Info API error: {str(e)[:100]}"
-
+        print(f"[DIABLO INFO API] UID {uid}: {exc}")
+        return False, "Unable to fetch player information right now."
 
 def format_player_info(data):
     """Show useful player details while hiding noisy API/debug metadata."""
     if not isinstance(data, dict):
         return ["[b][c][FF0000]No valid player data was returned."]
+
+    if isinstance(data.get("player"), dict):
+        player_data = dict(data["player"])
+        if data.get("fetched_at") is not None:
+            player_data["fetched_at"] = data["fetched_at"]
+        data = player_data
 
     while isinstance(data, dict):
         nested = data.get("data")
@@ -2039,7 +1997,7 @@ async def CHINKOR_equip_Hi_emote(sender_uid, chat_id, chat_type, key, iv, region
         return
 
     await safe_send_message(chat_type, f"[B][C][FFFF00]📡 STEP {fmt_num(3)}: Sending ChooseEmote\n[FFFFFF]🌐 URL  : [FFFF00]{server_url}/ChooseEmote\n[FFFFFF]🎭 Emote: [FFFF00]HI (ID: {fmt_num('909000001')})", sender_uid, chat_id, key, iv)
-    await asyncio.sleep(1.5)
+    await asyncio.sleep(0.5)
 
     emote_data = bytes.fromhex("CAF683222A25C7BEFEB51F59544DB313")
     headers = {
@@ -2952,18 +2910,18 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                     except Exception as e:
                         print(f"Sticker error: {e}")
 
-                elif inPuTMsG.strip().startswith('/love '):
+                elif inPuTMsG.strip().lower().startswith('/love'):
                     try:
                         name = inPuTMsG.strip()[6:].strip()
                         msgs = [f"[B][C][FF0000]❤️ {name} you are my love! ❤️", f"[B][C][FF0000]💕 {name} I have nothing without you! 💕", f"[B][C][FFFFFF]💖 {name} you are everything to me! 💖", f"[B][C][FF0000]💗 {name} you are my world! 💗", f"[B][C][FF0000]💘 {name} I love you so much! 💘"]
                         for m in msgs:
                             P = await SEndMsG(XX, m, uid, chat_id, key, iv)
                             await SEndPacKeT(whisper_writer, online_writer, 'ChaT', P)
-                            await asyncio.sleep(1.5)
+                            await asyncio.sleep(0.5)
                     except Exception as e:
                         print(f"Love error: {e}")
 
-                elif inPuTMsG.strip().startswith('/gali '):
+                elif inPuTMsG.strip().lower().startswith('/gali'):
                     try:
                         name = inPuTMsG.strip()[6:].strip()
                         blocked = ["DIABLO", "DIABLO DIABLO", "DIABLO.DIABLO"]
@@ -2974,22 +2932,22 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                         for m in msgs:
                             P = await SEndMsG(XX, m, uid, chat_id, key, iv)
                             await SEndPacKeT(whisper_writer, online_writer, 'ChaT', P)
-                            await asyncio.sleep(1.5)
+                            await asyncio.sleep(0.5)
                     except Exception as e:
                         print(f"Gali error: {e}")
 
-                elif inPuTMsG.strip().startswith('/rt '):
+                elif inPuTMsG.strip().lower().startswith('/rt'):
                     try:
                         name = inPuTMsG.strip()[4:].strip()
                         msgs = [f"[B][C][FF0000]😆 {name} is such a bot! 🤖", f"[B][C][FF0000]🎮 {name} is a training-ground dummy! 🗿", f"[B][C][FF0000]😂 {name} is Free Fire's biggest newbie! 🎯"]
                         for m in msgs:
                             P = await SEndMsG(XX, m, uid, chat_id, key, iv)
                             await SEndPacKeT(whisper_writer, online_writer, 'ChaT', P)
-                            await asyncio.sleep(1.5)
+                            await asyncio.sleep(0.5)
                     except Exception as e:
                         print(f"RT error: {e}")
 
-                elif inPuTMsG.strip().startswith('/praisa '):
+                elif inPuTMsG.strip().lower().startswith('/praisa'):
                     try:
                         name = inPuTMsG.strip()[8:].strip()
                         msgs = [f"[B][C][FFFFFF]🌟 {name} you are an amazing person! 🌟", f"[B][C][FFFFFF]🔥 {name} your hard work will pay off! 🔥", f"[B][C][FFFFFF]💎 {name} you are unique! 💎"]
@@ -3000,7 +2958,7 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                     except Exception as e:
                         print(f"Praisa error: {e}")
 
-                elif inPuTMsG.strip().startswith('/later '):
+                elif inPuTMsG.strip().lower().startswith('/later'):
                     try:
                         name = inPuTMsG.strip()[7:].strip()
                         msg = f"[B][C][FF0000]💌 Dear {name} 💌\n\nMy days pass thinking of you,\nmy heart misses you।\n\n💕 Yours forever 💕"
@@ -3009,7 +2967,7 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                     except Exception as e:
                         print(f"Later error: {e}")
 
-                elif inPuTMsG.strip().startswith('/sadlater '):
+                elif inPuTMsG.strip().lower().startswith('/sadlater'):
                     try:
                         name = inPuTMsG.strip()[10:].strip()
                         msg = f"[B][C][FFFFFF]💔 {name} 💔\n\nListen to the sound of a broken heart,\nyour memory returns every night।\n\n💔 Alone 💔"
@@ -3095,7 +3053,7 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                     P = await SEndMsG(XX, f"[B][C][FFFFFF]🌤️ WEATHER 🌤️\n\n📍 City: {city}\n🌡️ Temperature: {random.randint(20, 40)}°C\n☁️ WEATHER: {random.choice(['☀️ Sunny', '🌤️ Partly cloudy', '🌧️ Rain'])}", uid, chat_id, key, iv)
                     await SEndPacKeT(whisper_writer, online_writer, 'ChaT', P)
 
-                elif inPuTMsG.strip().startswith('/luck '):
+                elif inPuTMsG.strip().lower().startswith('/luck'):
                     name = inPuTMsG.strip()[6:].strip().title()
                     P = await SEndMsG(XX, f"[B][C][FFFFFF]🔮 FORTUNE 🔮\n\n👤 Name: {name}\n\n{random.choice([f'🌟 {name} great success is coming your way!', f'💰 {name} prosperity is coming your way!'])}", uid, chat_id, key, iv)
                     await SEndPacKeT(whisper_writer, online_writer, 'ChaT', P)
@@ -3186,7 +3144,7 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                                 ok, result_text, description = result
                                 await safe_send_message(XX, result_text if ok else f"[B][C][FF0000]❌ {result_text}", uid, chat_id, key, iv)
                                 if ok:
-                                    await asyncio.sleep(1.5)
+                                    await asyncio.sleep(0.5)
                                     await safe_send_message(XX, f"[B][C][FFD700]📝 CHANNEL DESCRIPTION\n[B][C][FFFFFF]{description}", uid, chat_id, key, iv)
                             else:
                                 ok, result_text = result

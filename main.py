@@ -1607,9 +1607,11 @@ class BotInstance:
 [FFFFFF]│ /s1 <uid>  /s2 <uid>  /s3 <uid>
 [FFFFFF]│ /s4 <uid>  /s5 <uid>  /spm <uid>
 [FFD700]╰────────────────────────────""",
-                """[FFD700]━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-       ⚡ POWERED BY DIABLO
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━"""
+                """[00FFFF]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[FF00FF]          ◈ D I A B L O ◈
+[FFFFFF]        ADVANCED DIGITAL SYSTEM
+[FFD700]       INNOVATION  •  PRECISION  •  POWER
+[00FFFF]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"""
             )
             for index, section in enumerate(help_sections):
                 await self._send_chat_reply(reply_id, chat_type, section)

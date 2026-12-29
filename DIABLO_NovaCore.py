@@ -1641,46 +1641,57 @@ async def get_social_info_api(kind, username):
     import urllib.parse
     if kind == "ig":
         url = "https://kallu-insta-info-api.vercel.app/api/insta/" + urllib.parse.quote(username, safe="")
+        params = None
     elif kind == "tt":
-        url = "https://tiktok-api-mafia-ayan.vercel.app/tkinfo"
+        url = "https://diablo-tiktok-info-api.vercel.app/tkinfo"
+        params = {"username": username.lstrip("@")}
     else:
         url = "https://diablo-yt-info.vercel.app/yt-info/yt"
-    params = {"username": username} if kind == "tt" else ({"channel": username.lstrip("@")} if kind == "yt" else None)
+        params = {"channel": username.lstrip("@")}
     ok, data = await _diablo_api_json(url, params)
     if not ok:
         return False, data
+    if not isinstance(data, dict):
+        return False, "API returned an invalid response"
     if kind == "ig":
         followers = (data.get("edge_followed_by") or {}).get("count", data.get("followers_count", 0))
         following = (data.get("edge_follow") or {}).get("count", data.get("following_count", 0))
         posts = data.get("media_count", (data.get("edge_owner_to_timeline_media") or {}).get("count", 0))
         return True, (
-            f"[B][C][E84393]📸 INSTAGRAM INFO\n"
-            f"[B][C][FFFFFF]Name: {data.get('full_name', 'Unknown')}\n"
-            f"[B][C][FFFFFF]Username: {username}\n"
-            f"[B][C][FFFFFF]Followers: {followers}\n"
-            f"[B][C][FFFFFF]Following: {following}\n"
-            f"[B][C][FFFFFF]Posts: {posts}\n"
-            f"[B][C][FFFFFF]Private: {data.get('is_private', 'N/A')}\n"
+            f"[B][C][E84393]📸 INSTAGRAM INFO\\n"
+            f"[B][C][FFFFFF]Name: {data.get('full_name', 'Unknown')}\\n"
+            f"[B][C][FFFFFF]Username: {username}\\n"
+            f"[B][C][FFFFFF]Followers: {followers}\\n"
+            f"[B][C][FFFFFF]Following: {following}\\n"
+            f"[B][C][FFFFFF]Posts: {posts}\\n"
+            f"[B][C][FFFFFF]Private: {data.get('is_private', 'N/A')}\\n"
             f"[B][C][FFFFFF]Verified: {data.get('is_verified', 'N/A')}"
         )
     if kind == "tt":
-        if data.get("status") is not True:
-            return False, "TikTok user not found"
-        signature = data.get("signature") or data.get("bio") or "N/A"
-        private_status = data.get("is_private", data.get("private", "N/A"))
+        if str(data.get("status", "")).lower() != "success":
+            return False, str(data.get("message") or data.get("error") or "TikTok user not found")
+        profile = data.get("data") if isinstance(data.get("data"), dict) else {}
+        stats = profile.get("stats") if isinstance(profile.get("stats"), dict) else {}
+        private_status = profile.get("private", "N/A")
+        verified_status = profile.get("verified", "N/A")
         if isinstance(private_status, bool):
             private_status = "Yes" if private_status else "No"
+        if isinstance(verified_status, bool):
+            verified_status = "Yes" if verified_status else "No"
+        bio = str(profile.get("bio") or "").strip() or "N/A"
         return True, (
             f"[B][C][00F2EA]╭─[FF0050]♪[00F2EA]─╮\\n"
             f"[C][B][FFFFFF]    TIKTOK INFO\\n"
             f"[C][B][FF0050]━━━━━━━━━━━━━━\\n"
-            f"[C][B][FFFFFF]User : [00F2EA]{data.get('username', username)}\\n"
-            f"[C][B][FFFFFF]Bio  : [00F2EA]{signature}\\n"
-            f"[C][B][FFFFFF]Fans : [00F2EA]{data.get('followers', 0)}\\n"
-            f"[C][B][FFFFFF]Following : [00F2EA]{data.get('following', 0)}\\n"
-            f"[C][B][FFFFFF]Likes : [00F2EA]{data.get('hearts', 0)}\\n"
-            f"[C][B][FFFFFF]Videos : [00F2EA]{data.get('videos', 0)}\\n"
+            f"[C][B][FFFFFF]User : [00F2EA]{profile.get('username') or username}\\n"
+            f"[C][B][FFFFFF]Name : [00F2EA]{profile.get('nickname') or 'N/A'}\\n"
+            f"[C][B][FFFFFF]Bio  : [00F2EA]{bio}\\n"
+            f"[C][B][FFFFFF]Fans : [00F2EA]{stats.get('followers', 0)}\\n"
+            f"[C][B][FFFFFF]Following : [00F2EA]{stats.get('following', 0)}\\n"
+            f"[C][B][FFFFFF]Likes : [00F2EA]{stats.get('hearts', stats.get('likes', 0))}\\n"
+            f"[C][B][FFFFFF]Videos : [00F2EA]{stats.get('videos', 0)}\\n"
             f"[C][B][FFFFFF]Private : [FF0050]{private_status}\\n"
+            f"[C][B][FFFFFF]Verified : [00F2EA]{verified_status}\\n"
             f"[C][B][FF0050]━━━━━━━━━━━━━━"
         )
     if not data.get("success"):
@@ -1695,10 +1706,10 @@ async def get_social_info_api(kind, username):
     subscribers = "N/A" if subscribers is None else str(subscribers)
     total_views = "N/A" if total_views is None else str(total_views)
     result_text = (
-        "[B][C][FF0000]YOUTUBE CHANNEL INFO\n"
-        f"[B][C][FFFFFF]Channel: {channel_name}\n"
-        f"[B][C][FFFFFF]Channel ID: {channel_id}\n"
-        f"[B][C][FFFFFF]Subscribers: {subscribers}\n"
+        "[B][C][FF0000]YOUTUBE CHANNEL INFO\\n"
+        f"[B][C][FFFFFF]Channel: {channel_name}\\n"
+        f"[B][C][FFFFFF]Channel ID: {channel_id}\\n"
+        f"[B][C][FFFFFF]Subscribers: {subscribers}\\n"
         f"[B][C][FFFFFF]Total Views: {total_views}"
     )
     return True, result_text, description

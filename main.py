@@ -1661,9 +1661,18 @@ class BotInstance:
                 followers = user.get("edge_followed_by", {}).get("count") or user.get("followers_count", 0)
                 following = user.get("edge_follow", {}).get("count") or user.get("following_count", 0)
                 posts = user.get("media_count") or user.get("edge_owner_to_timeline_media", {}).get("count", 0)
-                result = (f"[FFFFFF]INSTAGRAM INFO\nName: {user.get('full_name', 'Unknown')}\n"
-                          f"Username: @{username}\nFollowers: {followers}\nFollowing: {following}\n"
-                          f"Posts: {posts}\nPrivate: {user.get('is_private', 'N/A')}\nVerified: {user.get('is_verified', 'N/A')}")
+                result = ("[B][C][E84393]╭[FFFFFF]─[E84393]╮[FFFFFF]╔════════════╗\n"
+                          "[C][B][FFFFFF]│[E84393]◎[FFFFFF]│[FFFFFF]║[E84393]INSTAGRAM INFO[FFFFFF]║\n"
+                          "[C][B][E84393]╰[FFFFFF]─[E84393]╯[FFFFFF]╚════════════╝\n"
+                          "[C][B][E84393]━━━━━━━━━━━━━━━━━━\n"
+                          f"[C][B][FFFFFF]Name       : [E84393]{user.get('full_name', 'Unknown')}\n"
+                          f"[C][B][FFFFFF]Username   : [E84393]@{username}\n"
+                          f"[C][B][FFFFFF]Followers  : [E84393]{followers}\n"
+                          f"[C][B][FFFFFF]Following  : [E84393]{following}\n"
+                          f"[C][B][FFFFFF]Posts      : [E84393]{posts}\n"
+                          f"[C][B][FFFFFF]Private    : [E84393]{user.get('is_private', 'N/A')}\n"
+                          f"[C][B][FFFFFF]Verified   : [E84393]{user.get('is_verified', 'N/A')}\n"
+                          "[C][B][E84393]━━━━━━━━━━━━━━━━━━")
                 await self._send_chat_reply(reply_id, chat_type, result[:1800])
             except Exception as exc:
                 await self._send_chat_reply(reply_id, chat_type, f"[FF0000]Instagram lookup failed: {str(exc)[:180]}")
@@ -1681,10 +1690,18 @@ class BotInstance:
                 user = await asyncio.to_thread(_tt_lookup)
                 if user.get("status") is not True:
                     raise ValueError("User not found or API unavailable")
-                result = (f"[FFFFFF]TIKTOK INFO\nUsername: @{user.get('username', username)}\n"
-                          f"Name: {user.get('name', 'Unknown')}\nFollowers: {user.get('followers', 0)}\n"
-                          f"Following: {user.get('following', 0)}\nLikes: {user.get('hearts', 0)}\n"
-                          f"Videos: {user.get('videos', 0)}\nPrivate: {user.get('is_private', 'N/A')}")
+                result = ("[B][C][00F2EA]╭[FF0050]─[00F2EA]╮[FFFFFF]╔════════════╗\n"
+                          "[C][B][FF0050]│[00F2EA]♪[FF0050]│[FFFFFF]║[00F2EA]TIKTOK INFO[FFFFFF]║\n"
+                          "[C][B][00F2EA]╰[FF0050]─[00F2EA]╯[FFFFFF]╚════════════╝\n"
+                          "[C][B][FF0050]━━━━━━━━━━━━━━━━━━\n"
+                          f"[C][B][FFFFFF]Username   : [00F2EA]@{user.get('username', username)}\n"
+                          f"[C][B][FFFFFF]Name       : [00F2EA]{user.get('name', 'Unknown')}\n"
+                          f"[C][B][FFFFFF]Followers  : [00F2EA]{user.get('followers', 0)}\n"
+                          f"[C][B][FFFFFF]Following  : [00F2EA]{user.get('following', 0)}\n"
+                          f"[C][B][FFFFFF]Likes      : [00F2EA]{user.get('hearts', 0)}\n"
+                          f"[C][B][FFFFFF]Videos     : [00F2EA]{user.get('videos', 0)}\n"
+                          f"[C][B][FFFFFF]Private    : [FF0050]{user.get('is_private', 'N/A')}\n"
+                          "[C][B][FF0050]━━━━━━━━━━━━━━━━━━")
                 await self._send_chat_reply(reply_id, chat_type, result[:1800])
             except Exception as exc:
                 await self._send_chat_reply(reply_id, chat_type, f"[FF0000]TikTok lookup failed: {str(exc)[:180]}")
@@ -1702,9 +1719,16 @@ class BotInstance:
                 data = await asyncio.to_thread(_yt_lookup)
                 if not isinstance(data, dict) or not data.get("success"):
                     raise ValueError("Channel not found or API unavailable")
-                result = (f"[FFFFFF]YOUTUBE INFO\nChannel: {data.get('channel_name', channel)}\n"
-                          f"Channel ID: {data.get('channel_id', 'N/A')}\nSubscribers: {data.get('subscribers', 'N/A')}\n"
-                          f"Views: {data.get('total_views', 'N/A')}\nDescription: {str(data.get('description', ''))[:500]}")
+                result = ("[B][C][FF0033]╭[FFFFFF]─[FF0033]╮[FFFFFF]╔════════════╗\n"
+                          "[C][B][FFFFFF]│[FF0033]▶[FFFFFF]│[FFFFFF]║[FF0033]YOUTUBE INFO[FFFFFF]║\n"
+                          "[C][B][FF0033]╰[FFFFFF]─[FF0033]╯[FFFFFF]╚════════════╝\n"
+                          "[C][B][FF0033]━━━━━━━━━━━━━━━━━━\n"
+                          f"[C][B][FFFFFF]Channel     : [FF0033]{data.get('channel_name', channel)}\n"
+                          f"[C][B][FFFFFF]Channel ID  : [FF0033]{data.get('channel_id', 'N/A')}\n"
+                          f"[C][B][FFFFFF]Subscribers : [FF0033]{data.get('subscribers', 'N/A')}\n"
+                          f"[C][B][FFFFFF]Total Views : [FF0033]{data.get('total_views', 'N/A')}\n"
+                          f"[C][B][FFFFFF]Description : [FF0033]{str(data.get('description', ''))[:500]}\n"
+                          "[C][B][FF0033]━━━━━━━━━━━━━━━━━━")
                 await self._send_chat_reply(reply_id, chat_type, result[:1800])
             except Exception as exc:
                 await self._send_chat_reply(reply_id, chat_type, f"[FF0000]YouTube lookup failed: {str(exc)[:180]}")

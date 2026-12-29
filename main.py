@@ -2177,7 +2177,7 @@ class BotInstance:
             if not ok:
                 await self._send_chat_reply(reply_id, chat_type, f"[FF0000]Info API: {str(data)[:180]}")
             else:
-                for page in Nova.format_player_info(data)[:4]:
+                for page in Nova.format_player_info(data)[:8]:
                     await self._send_chat_reply(reply_id, chat_type, page)
         elif low.startswith(("/check ", "/ban ")):
             parts = cmd.split()

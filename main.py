@@ -2175,17 +2175,29 @@ class BotInstance:
                     self.chat_writer.write(pkt); await self.chat_writer.drain()
                 await asyncio.sleep(0.4)
             await self._send_chat_reply(reply_id, chat_type, "[00FF00]Title packets sent.")
-        elif low.startswith("/info "):
+        elif low == "/info" or low.startswith("/info "):
             parts = cmd.split()
             if len(parts) != 2 or not parts[1].isdigit():
-                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /info <uid>")
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /info <uid>\\nExample: /info 2565553713")
                 return
-            ok, data = await Nova.get_player_info(parts[1])
-            if not ok:
-                await self._send_chat_reply(reply_id, chat_type, f"[FF0000]Info API: {str(data)[:180]}")
-            else:
-                for page in Nova.format_player_info(data)[:8]:
+            target_uid = parts[1]
+            await self._send_chat_reply(reply_id, chat_type, "[00F2EA]Fetching player information... Please wait.")
+            try:
+                ok, data = await Nova.get_player_info(target_uid)
+                if not ok:
+                    await self._send_chat_reply(reply_id, chat_type, f"[FF0000]Info API: {str(data)[:220]}")
+                    return
+                pages = Nova.format_player_info(data)
+                if not pages:
+                    await self._send_chat_reply(reply_id, chat_type, "[FF0000]Player info API returned empty data.")
+                    return
+                for index, page in enumerate(pages[:3]):
+                    if index:
+                        await asyncio.sleep(0.5)
                     await self._send_chat_reply(reply_id, chat_type, page)
+            except Exception as exc:
+                print(f"[DIABLO /info] UID {target_uid}: {exc}")
+                await self._send_chat_reply(reply_id, chat_type, "[FF0000]Unable to fetch player information. Please try again.")
         elif low.startswith(("/check ", "/ban ")):
             parts = cmd.split()
             if len(parts) != 2 or not parts[1].isdigit():

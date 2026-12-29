@@ -1443,7 +1443,7 @@ class BotInstance:
         if low in ("/gf lang", "/gf language", "/bf lang", "/bf language"):
             self.gf_language_pending.add(sender_uid)
             menu = ("[00D1FF]AI FRIEND LANGUAGE MENU 💬\n"
-                    "[FFFFFF]1. বাংলা (Bangla)\n2. English\n3. हिन्दी (Hindi)\n"
+                    "[FFFFFF]1. Bangla\n2. English\n3. हिन्दी (Hindi)\n"
                     "4. اردو (Urdu)\n5. العربية (Arabic)\n6. Español (Spanish)\n"
                     "7. Français (French)\n8. Português (Brazil)\n9. Bahasa Indonesia\n"
                     "[FFD700]Reply with a number or language name.")
@@ -1591,7 +1591,7 @@ class BotInstance:
 [FFFFFF]│ /praisa <name>          ➜ Praise message
 [FFFFFF]│ /later <name>           ➜ Later message
 [FFFFFF]│ /sadlater <name>        ➜ Sad farewell
-[FFFFFF]│ /luck <name>            ➜ Fortune-style message
+[FFFFFF]│ /lucky <name>           ➜ Fortune-style message
 [FFD700]╰────────────────────────────""",
                 """[FFFFFF]🔍  P L A Y E R  &  G U I L D  A P I S
 [FFD700]╭────────────────────────────
@@ -1969,23 +1969,23 @@ class BotInstance:
                         if i + 1 < count:
                             await asyncio.sleep(1.0)
         elif low in ("/rashi", "/zodiac"):
-            signs = [("মেষ ♈","লাল","৯","মঙ্গলবার"),("বৃষ ♉","সবুজ","৬","শুক্রবার"),("মিথুন ♊","হলুদ","৫","বুধবার"),("কর্কট ♋","সাদা","২","সোমবার"),("সিংহ ♌","কমলা","১","রবিবার"),("কন্যা ♍","সবুজ","৫","বুধবার"),("তুলা ♎","নীল","৬","শুক্রবার"),("বৃশ্চিক ♏","মেরুন","৯","মঙ্গলবার"),("ধনু ♐","বেগুনি","৩","বৃহস্পতিবার"),("মকর ♑","বাদামি","৮","শনিবার"),("কুম্ভ ♒","আকাশি","৪","শনিবার"),("মীন ♓","সমুদ্রনীল","৭","বৃহস্পতিবার")]
+            signs = [("Aries ♈","Red","9","Tuesday"),("Taurus ♉","Green","6","Friday"),("Gemini ♊","Yellow","5","Wednesday"),("Cancer ♋","White","2","Monday"),("Leo ♌","Orange","1","Sunday"),("Virgo ♍","Green","5","Wednesday"),("Libra ♎","Blue","6","Friday"),("Scorpio ♏","Maroon","9","Tuesday"),("Sagittarius ♐","Purple","3","Thursday"),("Capricorn ♑","Brown","8","Saturday"),("Aquarius ♒","Sky Blue","4","Saturday"),("Pisces ♓","Sea Blue","7","Thursday")]
             sign,color,number,day = random.choice(signs)
-            await self._send_chat_reply(reply_id, chat_type, f"[00D1FF]রাশিফল (মজার জন্য)\nরাশি: {sign}\nরং: {color}\nশুভ সংখ্যা: {number}\nদিন: {day}")
-        elif low.startswith(("/luck ", "/lucky ")):
+            await self._send_chat_reply(reply_id, chat_type, f"[00D1FF]HOROSCOPE (FOR FUN)\nSign: {sign}\nColor: {color}\nLucky Number: {number}\nDay: {day}")
+        elif low.startswith("/lucky "):
             name = cmd.split(maxsplit=1)[1].strip().title()
             score = random.randint(1,100)
-            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]🍀 {name}-এর আজকের lucky score: {score}% (শুধু মজা!)")
+            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]🍀 {name}'s lucky score today: {score}% (just for fun!)")
         elif low.startswith("/praisa "):
             name = cmd.split(maxsplit=1)[1].strip()
-            lines = [f"🌟 {name}, তোমার চেষ্টা আর পরিশ্রম একদিন দারুণ ফল দেবে!",f"💎 {name}, নিজের মতো থাকো—তোমার আলাদা গুণ আছে!",f"🚀 {name}, আত্মবিশ্বাস রাখো এবং এগিয়ে চলো!"]
+            lines = [f"🌟 {name}, your effort and hard work will pay off one day!",f"💎 {name}, be yourself—you have something special!",f"🚀 {name}, stay confident and keep moving forward!"]
             await self._send_chat_reply(reply_id, chat_type, random.choice(lines))
         elif low.startswith("/sadlater "):
             name = cmd.split(maxsplit=1)[1].strip()
-            await self._send_chat_reply(reply_id, chat_type, f"💙 {name}, কঠিন সময়ও কেটে যায়। নিজের যত্ন নিও, সামনে ভালো দিন আসুক।")
+            await self._send_chat_reply(reply_id, chat_type, f"💙 {name}, tough times will pass. Take care of yourself—better days are ahead.")
         elif low.startswith("/later "):
             name = cmd.split(maxsplit=1)[1].strip()
-            await self._send_chat_reply(reply_id, chat_type, f"💌 প্রিয় {name}, ভালো থেকো—তোমার আগামী দিনগুলো আনন্দে ভরে উঠুক।")
+            await self._send_chat_reply(reply_id, chat_type, f"💌 Dear {name}, take care—may your coming days be filled with happiness.")
         elif low == "/wyr":
             prompts = ["Would you rather explore space or the deep ocean?","Would you rather master every instrument or every language?","Would you rather travel to the past or the future?","Would you rather have unlimited books or unlimited music?"]
             await self._send_chat_reply(reply_id, chat_type, "[00D1FF]🤔 WOULD YOU RATHER?\n" + random.choice(prompts))

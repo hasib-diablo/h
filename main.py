@@ -800,6 +800,7 @@ class BotInstance:
         self.music_playlist = []
         self.temp_search_results = []
         self.gf_enabled = set()
+        self.gfv_enabled = set()
         self.gf_languages = {}
         self.gf_language_pending = set()
         self.gf_chats = {}
@@ -1306,6 +1307,51 @@ class BotInstance:
                 self.gf_chats.pop(session_key, None)
                 raise
 
+    async def _gf_voice_reply(self, sender_uid: int, text: str, reply_id: int, chat_type: int):
+        """Speak the GF text in the active team voice room using the selected GF language."""
+        import os
+        language = self.gf_languages.get(sender_uid, "Bangla")
+        voices = {
+            "Bangla": "bn-BD-NabanitaNeural",
+            "English": "en-US-JennyNeural",
+            "Hindi": "hi-IN-SwaraNeural",
+            "Urdu": "ur-PK-UzmaNeural",
+            "Arabic": "ar-EG-SalmaNeural",
+            "Spanish": "es-ES-ElviraNeural",
+            "French": "fr-FR-DeniseNeural",
+        }
+        voice = voices.get(language, "bn-BD-NabanitaNeural")
+        udp = self._active_voice_client
+        if udp is None or getattr(udp, "transport", None) is None or not getattr(udp, "is_running", False):
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]💗 Text reply sent, but GF voice needs an active Team Voice connection. Use /join and connect to team voice.")
+            return
+        temp_mp3 = None
+        try:
+            fd, temp_mp3 = tempfile.mkstemp(prefix="diablo_gf_voice_", suffix=".mp3")
+            os.close(fd)
+            await edge_tts.Communicate(text[:900], voice, rate="-5%", pitch="+5Hz").save(temp_mp3)
+            frames = await opus_frames_from_file(temp_mp3, volume=self.volume)
+            if not frames or self._active_voice_client is not udp or not udp.is_running:
+                raise RuntimeError("voice frames unavailable")
+            udp.queue.extend(frames)
+            deadline = time.monotonic() + max(3.0, len(frames) * 0.02 + 2.0)
+            while udp.queue and time.monotonic() < deadline:
+                if udp.task is None or udp.task.done() or not udp.is_running:
+                    raise RuntimeError("voice sender stopped")
+                await asyncio.sleep(0.05)
+            if udp.queue:
+                raise RuntimeError("voice sender stalled")
+            print(f"[{self.uid[:8]}] [GF VOICE] Spoke {len(frames)} frames using {voice}")
+        except Exception as exc:
+            print(f"[{self.uid[:8]}] [GF VOICE ERROR] {type(exc).__name__}: {exc}")
+            await self._send_chat_reply(reply_id, chat_type, "[FF0000]GF text is ready, but voice playback failed. Check Team Voice connection.")
+        finally:
+            if temp_mp3 and os.path.exists(temp_mp3):
+                try:
+                    os.remove(temp_mp3)
+                except Exception:
+                    pass
+
     async def _handle_chat_packet(self, payload: bytes):
         if not payload:
             return
@@ -1345,6 +1391,15 @@ class BotInstance:
             else:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invalid choice. Send 1-8 or a language name.")
             return
+        if low in ("/gfv on", "/gfv"):
+            self.gfv_enabled.add(sender_uid)
+            self.gf_enabled.add(sender_uid)
+            await self._send_chat_reply(reply_id, chat_type, "[00FF00]GF Voice ON 💗 GF will reply with text and speak in Team Voice. Use /gf lang to select voice language; /gfv off to disable voice.")
+            return
+        if low == "/gfv off":
+            self.gfv_enabled.discard(sender_uid)
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]GF Voice OFF. Text GF mode remains available.")
+            return
         if low == "/gf lang" or low == "/gf language":
             self.gf_language_pending.add(sender_uid)
             menu = ("[FFB6C1]💗 GF LANGUAGE MENU 💗\n"
@@ -1371,6 +1426,8 @@ class BotInstance:
                     await self._send_chat_reply(reply_id, chat_type, "[FFB6C1]💗 " + answer[start:start + 700])
                     if start + 700 < min(len(answer), 2400):
                         await asyncio.sleep(0.25)
+                if sender_uid in self.gfv_enabled:
+                    await self._gf_voice_reply(sender_uid, answer, reply_id, chat_type)
             except Exception as exc:
                 print(f"[{self.uid[:8]}] [GF ERROR] {type(exc).__name__}")
                 await self._send_chat_reply(reply_id, chat_type, "[FF0000]GF AI unavailable. Check Gemini cookie environment variables and try again.")

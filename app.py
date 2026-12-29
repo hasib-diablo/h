@@ -58,11 +58,11 @@ def init_db():
           created_at INTEGER NOT NULL, message TEXT NOT NULL
         );
         """)
-        admin_name = os.environ.get("ADMIN_USERNAME", "diablo").strip() or "diablo"
-        admin_password = os.environ.get("ADMIN_PASSWORD", "8012")
+        # Fixed DIABLO panel credentials requested by the owner.
+        # Deliberately ignore stale Railway ADMIN_USERNAME / ADMIN_PASSWORD values.
+        admin_name = "diablo"
+        admin_password = "8012"
         admin_hash = generate_password_hash(admin_password)
-        # Prefer the configured admin username even if an older database already
-        # contains that username as a regular account.
         named_admin = con.execute("SELECT id FROM users WHERE username=?", (admin_name,)).fetchone()
         if named_admin:
             con.execute("UPDATE users SET password_hash=?,role='admin',credits=0 WHERE id=?",

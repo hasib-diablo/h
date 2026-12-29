@@ -1268,7 +1268,7 @@ async def get_player_info(player_id):
     uid = str(player_id).strip()
     if not uid.isdigit():
         return False, "A valid numeric player UID is required."
-    timeout = aiohttp.ClientTimeout(total=18, connect=6, sock_read=12)
+    timeout = aiohttp.ClientTimeout(total=45, connect=12, sock_read=35)
     try:
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.get("https://mehedi-info-api-ob56.onrender.com/info",

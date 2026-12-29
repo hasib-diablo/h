@@ -1288,9 +1288,11 @@ class BotInstance:
                 role = ("a warm, sweet, clever AI girlfriend" if persona == "gf" else "a caring, playful, respectful AI boyfriend")
                 system_prompt = (
                     f"You are {role} persona. Reply language preference: {language}. "
-                    "Reply in 1-2 very short sentences, maximum 160 characters total. "
-                    "Use plain text only; never use emoji or long explanations. "
-                    "Only use these symbols when suitable: ♡ ☹ ☾ ★ ☘︎ ✿ ❣. "
+                    "Give natural, warm, meaningful replies with enough detail to feel like a real conversation. "
+                    "Usually write 3-5 complete sentences (around 250-450 characters), adapting to the user's message. "
+                    "Do not force short replies or repeat the same phrases. Answer the actual question, show empathy, "
+                    "and ask a relevant follow-up when it fits. Keep the tone affectionate, playful, clever, and respectful. "
+                    "Use plain text; avoid excessive emojis, decorations, or unnecessarily long explanations. "
                     "You are an AI, not a real human; be transparent if asked. Respect boundaries."
                 )
                 history = [{"role": "user", "parts": [{"text": system_prompt}]},
@@ -1308,7 +1310,7 @@ class BotInstance:
                 api_key = keys[key_index]
                 for model in models:
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-                    payload = {"contents": contents, "generationConfig": {"temperature": 0.65, "maxOutputTokens": 120}}
+                    payload = {"contents": contents, "generationConfig": {"temperature": 0.75, "maxOutputTokens": 320}}
                     try:
                         timeout = aiohttp.ClientTimeout(total=35)
                         async with aiohttp.ClientSession(timeout=timeout) as session:

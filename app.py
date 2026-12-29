@@ -497,14 +497,40 @@ def admin_credit():
             con.execute("UPDATE users SET credits=MAX(0,credits+?) WHERE id=? AND role!='admin'",(amount,uid))
             con.commit()
         return jsonify(status="success",message="Credits updated")
+    if action == "unlimited_time":
+        try:
+            uid = int(data.get("user_id", 0))
+        except (TypeError, ValueError):
+            return jsonify(status="error", message="Invalid user"), 400
+        # A far-future expiry represents unlimited runtime in this expiry-based
+        # runtime system (year 9999); the admin can still stop/revoke it.
+        unlimited_until = 253402300799
+        now = int(time.time())
+        with db() as con:
+            target = con.execute("SELECT id FROM users WHERE id=? AND role!='admin'", (uid,)).fetchone()
+            if not target:
+                return jsonify(status="error", message="User not found"), 404
+            rt = con.execute("SELECT * FROM runtime WHERE user_id=?", (uid,)).fetchone()
+            if not rt:
+                con.execute("INSERT INTO runtime(user_id,running,expires_at,remaining,updated_at) VALUES(?,0,0,?,?)",
+                            (uid, unlimited_until-now, now))
+            elif rt["running"]:
+                con.execute("UPDATE runtime SET expires_at=?,remaining=?,updated_at=? WHERE user_id=?",
+                            (unlimited_until, unlimited_until-now, now, uid))
+            else:
+                con.execute("UPDATE runtime SET remaining=?,updated_at=? WHERE user_id=?",
+                            (unlimited_until-now, now, uid))
+            con.commit()
+        log_event(uid, "Administrator granted unlimited runtime.")
+        return jsonify(status="success", message="Unlimited runtime granted.")
     if action == "extend_time":
         try:
             uid = int(data.get("user_id", 0))
             minutes = int(data.get("minutes", 0))
         except (TypeError, ValueError):
             return jsonify(status="error", message="Invalid user or time"), 400
-        if minutes < 1 or minutes > 10080:
-            return jsonify(status="error", message="Time must be between 1 and 10080 minutes"), 400
+        if minutes < 1 or minutes > 2147483647:
+            return jsonify(status="error", message="Enter a positive runtime in minutes."), 400
         now = int(time.time())
         seconds = minutes * 60
         with db() as con:
@@ -546,13 +572,23 @@ def admin_credit():
             con.execute("UPDATE users SET password_hash=? WHERE id=? AND role!='admin'",(generate_password_hash(pw),uid)); con.commit()
         return jsonify(status="success",message="Password reset")
     if action == "delete_user":
-        uid = int(data.get("user_id",0))
+        try:
+            uid = int(data.get("user_id", 0))
+        except (TypeError, ValueError):
+            return jsonify(status="error", message="Invalid user"), 400
+        with db() as con:
+            target = con.execute("SELECT role FROM users WHERE id=?", (uid,)).fetchone()
+            if not target:
+                return jsonify(status="error", message="User not found"), 404
+            if target["role"] == "admin":
+                return jsonify(status="error", message="Admin accounts are protected and cannot be deleted here."), 403
         stop_worker(uid, pause=False)
         with db() as con:
-            con.execute("DELETE FROM activity WHERE user_id=?",(uid,))
-            con.execute("DELETE FROM runtime WHERE user_id=?",(uid,))
-            con.execute("DELETE FROM users WHERE id=? AND role!='admin'",(uid,)); con.commit()
-        return jsonify(status="success",message="User deleted")
+            con.execute("DELETE FROM activity WHERE user_id=?", (uid,))
+            con.execute("DELETE FROM runtime WHERE user_id=?", (uid,))
+            con.execute("DELETE FROM users WHERE id=? AND role!='admin'", (uid,))
+            con.commit()
+        return jsonify(status="success", message="User deleted")
     return jsonify(status="error",message="Unsupported admin action"),400
 
 

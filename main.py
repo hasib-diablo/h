@@ -1410,13 +1410,15 @@ class BotInstance:
             choice = aliases.get(choice, choice)
             if choice in languages:
                 self.gf_languages[sender_uid] = languages[choice]
-                # Clear only conversation history so the new language instruction
-                # takes effect immediately. Keep GF/BF and voice enabled states intact.
+                # Changing language stops the currently enabled GF/BF mode and voice.
+                self.gf_enabled.discard(sender_uid)
+                self.bf_enabled.discard(sender_uid)
+                self.gfv_enabled.discard(sender_uid)
+                self.bfv_enabled.discard(sender_uid)
                 self.gf_chats.pop(f"gf:{sender_uid}", None)
                 self.gf_chats.pop(f"bf:{sender_uid}", None)
                 self.gf_language_pending.discard(sender_uid)
-                active_mode = "GF" if sender_uid in self.gf_enabled else ("BF" if sender_uid in self.bf_enabled else "AI Friend")
-                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{active_mode} language set: {languages[choice]} 💗 Mode remains ON.")
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Language set: {languages[choice]} 💗 GF/BF mode is now OFF. Use /gf on or /bf on to start again.")
             else:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invalid choice. Send 1-9 or a language name.")
             return

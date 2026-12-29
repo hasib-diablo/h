@@ -1676,6 +1676,10 @@ async def get_social_info_api(kind, username):
         if isinstance(private_status, bool):
             private_status = "Yes" if private_status else "No"
         bio = str(profile.get("bio") or "").strip() or "N/A"
+        # Keep TikTok bio links private/compact in the result: indicate their presence in English.
+        import re
+        if bio != "N/A" and re.search(r"(https?://|www\\.|t\\.me/|linktr\\.ee/|beacons\\.ai/)", bio, re.IGNORECASE):
+            bio = "There is a link."
         return True, (
             f"[B][C][00F2EA]╭─[FF0050]♪[00F2EA]─╮\n"
             f"[C][B][FFFFFF]    TIKTOK INFO\n"

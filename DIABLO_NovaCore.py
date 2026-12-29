@@ -2913,6 +2913,9 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                 elif inPuTMsG.strip().lower().startswith('/love'):
                     try:
                         name = inPuTMsG.strip()[6:].strip()
+                        if not name:
+                            await safe_send_message(XX, "[B][C][FF0000]Usage: /love <name>", uid, chat_id, key, iv)
+                            continue
                         msgs = [f"[B][C][FF0000]❤️ {name} you are my love! ❤️", f"[B][C][FF0000]💕 {name} I have nothing without you! 💕", f"[B][C][FFFFFF]💖 {name} you are everything to me! 💖", f"[B][C][FF0000]💗 {name} you are my world! 💗", f"[B][C][FF0000]💘 {name} I love you so much! 💘"]
                         for m in msgs:
                             P = await SEndMsG(XX, m, uid, chat_id, key, iv)
@@ -2924,7 +2927,7 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                 elif inPuTMsG.strip().lower().startswith('/gali'):
                     try:
                         name = inPuTMsG.strip()[6:].strip()
-                        blocked = ["DIABLO", "DIABLO DIABLO", "DIABLO.DIABLO"]
+                        blocked = ["diablo", "diablo diablo", "diablo.diablo"]
                         if name.lower() in blocked:
                             await safe_send_message(XX, f"[B][C][FF0000]⚠️ The bot owner cannot be targeted!", uid, chat_id, key, iv)
                             continue
@@ -2939,6 +2942,9 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                 elif inPuTMsG.strip().lower().startswith('/rt'):
                     try:
                         name = inPuTMsG.strip()[4:].strip()
+                        if not name:
+                            await safe_send_message(XX, "[B][C][FF0000]Usage: /rt <name>", uid, chat_id, key, iv)
+                            continue
                         msgs = [f"[B][C][FF0000]😆 {name} is such a bot! 🤖", f"[B][C][FF0000]🎮 {name} is a training-ground dummy! 🗿", f"[B][C][FF0000]😂 {name} is Free Fire's biggest newbie! 🎯"]
                         for m in msgs:
                             P = await SEndMsG(XX, m, uid, chat_id, key, iv)
@@ -2950,6 +2956,9 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                 elif inPuTMsG.strip().lower().startswith('/praisa'):
                     try:
                         name = inPuTMsG.strip()[8:].strip()
+                        if not name:
+                            await safe_send_message(XX, "[B][C][FF0000]Usage: /praisa <name>", uid, chat_id, key, iv)
+                            continue
                         msgs = [f"[B][C][FFFFFF]🌟 {name} you are an amazing person! 🌟", f"[B][C][FFFFFF]🔥 {name} your hard work will pay off! 🔥", f"[B][C][FFFFFF]💎 {name} you are unique! 💎"]
                         for m in msgs:
                             P = await SEndMsG(XX, m, uid, chat_id, key, iv)
@@ -2961,6 +2970,9 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                 elif inPuTMsG.strip().lower().startswith('/later'):
                     try:
                         name = inPuTMsG.strip()[7:].strip()
+                        if not name:
+                            await safe_send_message(XX, "[B][C][FF0000]Usage: /later <name>", uid, chat_id, key, iv)
+                            continue
                         msg = f"[B][C][FF0000]💌 Dear {name} 💌\n\nMy days pass thinking of you,\nmy heart misses you।\n\n💕 Yours forever 💕"
                         P = await SEndMsG(XX, msg, uid, chat_id, key, iv)
                         await SEndPacKeT(whisper_writer, online_writer, 'ChaT', P)
@@ -2970,6 +2982,9 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
                 elif inPuTMsG.strip().lower().startswith('/sadlater'):
                     try:
                         name = inPuTMsG.strip()[10:].strip()
+                        if not name:
+                            await safe_send_message(XX, "[B][C][FF0000]Usage: /sadlater <name>", uid, chat_id, key, iv)
+                            continue
                         msg = f"[B][C][FFFFFF]💔 {name} 💔\n\nListen to the sound of a broken heart,\nyour memory returns every night।\n\n💔 Alone 💔"
                         P = await SEndMsG(XX, msg, uid, chat_id, key, iv)
                         await SEndPacKeT(whisper_writer, online_writer, 'ChaT', P)
@@ -3055,6 +3070,9 @@ async def TcPChaT(ip, port, AutHToKen, key, iv, ready_event, region, clan_id=Non
 
                 elif inPuTMsG.strip().lower().startswith('/luck'):
                     name = inPuTMsG.strip()[6:].strip().title()
+                        if not name:
+                            await safe_send_message(XX, "[B][C][FF0000]Usage: /luck <name>", uid, chat_id, key, iv)
+                            continue
                     P = await SEndMsG(XX, f"[B][C][FFFFFF]🔮 FORTUNE 🔮\n\n👤 Name: {name}\n\n{random.choice([f'🌟 {name} great success is coming your way!', f'💰 {name} prosperity is coming your way!'])}", uid, chat_id, key, iv)
                     await SEndPacKeT(whisper_writer, online_writer, 'ChaT', P)
 

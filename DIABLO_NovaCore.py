@@ -1291,126 +1291,87 @@ async def get_player_info(player_id):
         return False, "Unable to fetch player information right now."
 
 def format_player_info(data):
-    """Format the OB56 API's actual player schema into readable info sections."""
+    """Build the requested three-message layout from the OB56 API player schema."""
     if not isinstance(data, dict):
-        return ["[b][c][FF0000]No valid player data was returned."]
+        return ["[B][C][FF0000]No valid player data was returned."]
 
     fetched_at = data.get("fetched_at")
-    if isinstance(data.get("player"), dict):
-        data = dict(data["player"])
-    else:
-        data = dict(data)
+    player = data.get("player") if isinstance(data.get("player"), dict) else data
+    if not isinstance(player, dict):
+        return ["[B][C][FF0000]Player information was not found."]
 
-    # Some API deployments wrap player fields in a data object.
-    while isinstance(data.get("data"), dict):
-        data = dict(data["data"])
+    rank = player.get("rank") if isinstance(player.get("rank"), dict) else {}
+    guild = player.get("guild") if isinstance(player.get("guild"), dict) else {}
+    social = player.get("socialInfo") or player.get("socialinfo") or {}
+    if not isinstance(social, dict):
+        social = {}
 
-    ignored_fields = {
-        "releaseversion", "showbrrank", "showcsrank",
-        "socialhighlightswithbasicinfo", "ismarkedstar",
-        "dev", "diamondcostres", "allfields",
-    }
+    def value(item, default="N/A"):
+        return default if item is None or item == "" else item
 
-    def clean_label(value):
-        text = str(value)
-        text = __import__("re").sub(
-            r"([a-z0-9])([A-Z])",
-            lambda m: m.group(1) + " " + m.group(2),
-            text,
-        )
-        return text.replace("_", " ").strip().title()
+    def number(item):
+        item = value(item)
+        if item == "N/A":
+            return item
+        try:
+            return f"{int(item):,}"
+        except (TypeError, ValueError):
+            return str(item)
 
-    def clean_value(value):
-        if value is None or value == "":
-            return None
-        if isinstance(value, (dict, list)):
-            value = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-        return str(value)
+    def date_value(item):
+        if item in (None, ""):
+            return "N/A"
+        try:
+            from datetime import datetime, timezone
+            return datetime.fromtimestamp(int(item), tz=timezone.utc).strftime("%Y-%m-%d %H:%M")
+        except (TypeError, ValueError, OverflowError, OSError):
+            return str(item)
 
-    def ignored(key):
-        return str(key).lower().replace("_", "").replace(" ", "") in ignored_fields
+    language = value(social.get("language"))
+    if language != "N/A" and "_" in str(language):
+        language = str(language).split("_")[-1].upper()
 
-    def rows_for(section):
-        if isinstance(section, dict):
-            return [(clean_label(k), clean_value(v)) for k, v in section.items()
-                    if not ignored(k) and clean_value(v) is not None]
-        if isinstance(section, list):
-            return [(f"Item {i + 1}", clean_value(v)) for i, v in enumerate(section)
-                    if clean_value(v) is not None]
-        value = clean_value(section)
-        return [("Value", value)] if value is not None else []
+    msg1 = (
+        "[C][B][FFAA00]━━━━━━━━━━━━━\\n"
+        "[C][B][FFFFFF]COMMON ACCOUNT INFO\\n"
+        "[C][FFAA00]━━━━━━━━━━━━━\\n"
+        f"[C][FFFFFF]Name      : [66FF00]{value(player.get('nickname'))}\\n"
+        f"[C][FFFFFF]Level     : [66FF00]{number(player.get('level'))}\\n"
+        f"[C][FFFFFF]EXP       : [66FF00]{number(player.get('exp'))}\\n"
+        f"[C][FFFFFF]Likes     : [66FF00]{number(player.get('likes'))}\\n"
+        f"[C][FFFFFF]Region    : [66FF00]{value(player.get('region'))}"
+    )
 
-    # The OB56 endpoint returns basic player fields at the player root,
-    # not inside a basicInfo object. Group those fields into BASIC INFO.
-    nested_keys = {
-        "rank", "guild", "pet", "profile", "socialInfo",
-        "credit_status", "creditStatus", "creditScoreInfo",
-        "fetched_at",
-    }
-    basic_keys = [
-        "uid", "nickname", "region", "level", "exp", "likes",
-        "honor_score", "bio", "game_version", "created_at",
-        "last_login_at",
-    ]
-    sections = []
+    msg2 = (
+        "[C][B][FFAA00]━━━━━━━━━━━━━\\n"
+        "[C][B][FFFFFF]ACCOUNT DETAILS\\n"
+        "[C][FFAA00]━━━━━━━━━━━━━\\n"
+        f"[C][FFFFFF]Create Date : [66FF00]{date_value(player.get('created_at'))}\\n"
+        f"[C][FFFFFF]Last Login  : [66FF00]{date_value(player.get('last_login_at'))}\\n"
+        f"[C][FFFFFF]BR Max Rank : [66FF00]{value(rank.get('br_rank_name'))}\\n"
+        f"[C][FFFFFF]BR Points   : [66FF00]{number(rank.get('br_rank_points'))}\\n"
+        f"[C][FFFFFF]CS Max Rank : [66FF00]{value(rank.get('cs_rank_name'))}\\n"
+        f"[C][FFFFFF]CS Points   : [66FF00]{number(rank.get('cs_rank_points'))}\\n"
+        f"[C][FFFFFF]Language    : [66FF00]{language}"
+    )
 
-    basic_rows = [(clean_label(k), clean_value(data.get(k))) for k in basic_keys
-                  if k in data and clean_value(data.get(k)) is not None]
-    if basic_rows:
-        sections.append(("BASIC INFO", basic_rows))
+    guild_name = value(guild.get("name"), "No Guild")
+    member_count = value(guild.get("members"))
+    capacity = value(guild.get("capacity"))
+    members_text = "N/A" if member_count == "N/A" and capacity == "N/A" else f"{value(member_count, '0')}/{value(capacity, '0')}"
 
-    section_specs = [
-        ("profile", "PROFILE INFO"),
-        ("rank", "RANK INFO"),
-        ("guild", "GUILD INFO"),
-        ("pet", "PET INFO"),
-        ("socialInfo", "SOCIAL INFO"),
-        ("credit_status", "CREDIT STATUS"),
-        ("creditStatus", "CREDIT STATUS"),
-        ("creditScoreInfo", "CREDIT INFO"),
-    ]
-    for key, title in section_specs:
-        if key in data:
-            section_rows = rows_for(data[key])
-            if section_rows:
-                sections.append((title, section_rows))
+    msg3 = (
+        "[C][B][FFAA00]━━━━━━━━━━━━━\\n"
+        "[C][B][FFFFFF]GUILD INFORMATION\\n"
+        "[C][FFAA00]━━━━━━━━━━━━━\\n"
+        f"[C][FFFFFF]Guild Name   : [66FF00]{guild_name}\\n"
+        f"[C][FFFFFF]Guild ID     : [66FF00]{number(guild.get('id'))}\\n"
+        f"[C][FFFFFF]Owner UID    : [66FF00]{number(guild.get('leader_uid'))}\\n"
+        f"[C][FFFFFF]Guild Level  : [66FF00]{value(guild.get('level'))}\\n"
+        f"[C][FFFFFF]Members      : [66FF00]{members_text}"
+    )
 
-    if fetched_at is not None:
-        sections.append(("DATA FETCHED", [("Fetched At", clean_value(fetched_at))]))
-    elif data.get("fetched_at") is not None:
-        sections.append(("DATA FETCHED", [("Fetched At", clean_value(data["fetched_at"]))]))
-
-    consumed = set(basic_keys) | nested_keys | {"fetched_at"}
-    for key, value in data.items():
-        if key in consumed or ignored(key):
-            continue
-        extra_rows = rows_for(value)
-        if extra_rows:
-            sections.append((clean_label(key).upper(), extra_rows))
-
-    # Keep each game-chat message short, but retain every available section.
-    messages = []
-    max_chars = 320
-    max_value_chars = 55
-    for title, section_rows in sections:
-        lines = [f"[b][c][FF0000]{title}"]
-        length = len(lines[0])
-        for label, value in section_rows:
-            value = str(value).replace("\\n", " ").replace("\\r", " ")
-            if len(value) > max_value_chars:
-                value = value[:max_value_chars - 3].rstrip() + "..."
-            line = f"[b][c][FFFFFF]{label}: {value}"
-            if length + len(line) + 1 > max_chars and len(lines) > 1:
-                messages.append("\\n".join(lines))
-                lines = [f"[b][c][FF0000]{title} (CONTINUED)"]
-                length = len(lines[0])
-            lines.append(line)
-            length += len(line) + 1
-        if len(lines) > 1:
-            messages.append("\\n".join(lines))
-
-    return messages or ["[b][c][FF0000]No useful player information was available for this UID."]
-
+    return [msg1, msg2, msg3]
 def format_check_result(data):
     try:
         return f"[b][c]{get_random_color()} 🔍 Ban Check\n[b][c][FFFFFF]Type: {data.get('ban_type', 'Unknown')}\n[b][c][FFFFFF]Duration: {data.get('ban_duration', 'Unknown')}"

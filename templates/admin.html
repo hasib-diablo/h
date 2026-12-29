@@ -511,7 +511,7 @@
             if (!userId) { output.textContent = 'Select a user to load their logs…'; state.textContent = 'READY'; return; }
             try {
                 state.textContent = 'UPDATING';
-                const res = await fetch('/api/admin/user-logs?user_id=' + encodeURIComponent(userId) + '&limit=400', {cache:'no-store'});
+                const res = await fetch('/api/admin/user-logs?user_id=' + encodeURIComponent(userId) + '&limit=10000', {cache:'no-store'});
                 const data = await res.json();
                 if (!res.ok || data.status !== 'success') throw new Error(data.message || 'Unable to load user logs');
                 output.textContent = (data.logs || []).map(x => '[' + (x.created_at || '') + '] [' + (x.session_name || 'bot') + '] ' + x.message).join('\n') || 'No logs recorded for this user yet.';

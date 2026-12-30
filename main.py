@@ -1708,8 +1708,6 @@ class BotInstance:
 [FFD700]╭────────────────────────────
 [FFFFFF]│ /join <teamcode>        ➜ Join team
 [FFFFFF]│ /search <song>          ➜ Search YouTube
-[FFFFFF]│ /spotify <song>         ➜ Play from Spotify API
-[FFFFFF]│ /spotifyplay [num]      ➜ Replay Spotify cache
 [FFFFFF]│ /play [num]             ➜ Play / playlist
 [FFFFFF]│ /remove <num>           ➜ Remove song
 [FFFFFF]│ /stop                   ➜ Stop music
@@ -1798,6 +1796,11 @@ class BotInstance:
 [FFFFFF]│ /ban <uid>              ➜ Ban status API
 [FFFFFF]│ /guild <id> [region]    ➜ Guild information
 [FFFFFF]│ /region <uid>           ➜ Player region
+[FFD700]╰────────────────────────────""",
+                """[FFFFFF]🎧  S P O T I F Y  M U S I C
+[FFD700]╭────────────────────────────
+[FFFFFF]│ /spotify <song>         ➜ Direct Spotify playback
+[FFFFFF]│ /spotifyplay [num]      ➜ Spotify playlist / replay
 [FFD700]╰────────────────────────────""",
                 """[00FFFF]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 [FF00FF]          ◈ D I A B L O ◈

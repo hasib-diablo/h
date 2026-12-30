@@ -1462,10 +1462,22 @@ class BotInstance:
             self.bfv_enabled.discard(sender_uid)
             await self._send_chat_reply(reply_id, chat_type, "[FFFF00]BF Voice OFF. Text BF mode remains available.")
             return
-        if low in ("/gf lang", "/gf language", "/bf lang", "/bf language"):
+        if low in ("/gf lang", "/gf language", "/bf lang", "/bf language") or low.startswith(("/gf lang ", "/gf language ", "/bf lang ", "/bf language ")):
+            persona_name = "BF" if low.startswith("/bf") else "GF"
+            tail = cmd.split(maxsplit=2)
+            if len(tail) == 3:
+                languages = {"1": "Bangla", "2": "English", "3": "Hindi", "4": "Urdu", "5": "Arabic", "6": "Spanish", "7": "French", "8": "Portuguese (Brazil)", "9": "Indonesian"}
+                aliases = {"bn": "1", "bangla": "1", "en": "2", "english": "2", "hi": "3", "hindi": "3", "ur": "4", "urdu": "4", "ar": "5", "arabic": "5", "es": "6", "spanish": "6", "fr": "7", "french": "7", "pt": "8", "portuguese": "8", "id": "9", "indonesian": "9"}
+                choice = aliases.get(tail[2].strip().lower(), tail[2].strip().lower())
+                if choice in languages:
+                    self.gf_languages[sender_uid] = languages[choice]
+                    self.gf_chats.pop(f"{persona_name.lower()}:{sender_uid}", None)
+                    await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{persona_name} language successfully changed to {languages[choice]}! ♡")
+                else:
+                    await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invalid language. Use /gf lang or /bf lang, then choose 1-9.")
+                return
             self.gf_language_pending.add(sender_uid)
-            self.gf_language_persona[sender_uid] = "BF" if low.startswith("/bf") else "GF"
-            persona_name = self.gf_language_persona[sender_uid]
+            self.gf_language_persona[sender_uid] = persona_name
             menu = (f"[00D1FF]{persona_name} LANGUAGE SETTINGS ☾\n"
                     "[FFFFFF]1. Bangla\n2. English\n3. Hindi\n"
                     "4. Urdu\n5. Arabic\n6. Spanish\n"

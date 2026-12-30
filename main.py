@@ -1422,9 +1422,10 @@ class BotInstance:
             if not history:
                 language = self.gf_languages.get(sender_uid, "Auto")
                 character_name = self.gf_characters.get((persona, sender_uid), "Lucia" if persona == "gf" else "Daniel")
+                display_name = self.gf_display_names.get((persona, sender_uid), character_name)
                 role = ("a warm, sweet, clever AI girlfriend" if persona == "gf" else "a caring, playful, respectful AI boyfriend")
                 persona_style = (
-                    f"Your chosen character name is {character_name}. Stay consistently in this character: use this name naturally when appropriate, and give the character a distinct, recognizable conversational personality while remaining warm and respectful. "
+                    f"Your character profile is {character_name}, but the name you must use when introducing yourself or referring to yourself is {display_name}. Never say 'GF 1', 'GF 2', 'GF 3', 'GF 4', 'GF 5', 'GF 6', 'BF 1', 'BF 2', 'BF 3', 'BF 4', 'BF 5', 'BF 6', or refer to yourself by a selection number. Always use the user's custom display name ({display_name}) naturally. Keep the selected character's voice/personality profile. "
                     if persona == "gf" else
                     f"Your chosen character name is {character_name}. Stay consistently in this character: use this name naturally when appropriate, and give the character a distinct, recognizable conversational personality while remaining warm and respectful. "
                 ) + (
@@ -1667,7 +1668,8 @@ class BotInstance:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /gf name <name> or /bf name <name>")
             else:
                 self.gf_display_names[(persona_name, sender_uid)] = display_name
-                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{persona_name.upper()} name set to {display_name}.")
+                self.gf_chats.pop(f"{persona_name}:{sender_uid}", None)
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{persona_name.upper()} display name set to {display_name}. I will use this name in chat.")
             return
         if low in ("/gf lang", "/gf language", "/bf lang", "/bf language") or low.startswith(("/gf lang ", "/gf language ", "/bf lang ", "/bf language ")):
             persona_name = "BF" if low.startswith("/bf") else "GF"

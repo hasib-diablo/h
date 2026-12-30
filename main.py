@@ -313,6 +313,8 @@ class VoiceUDP:
         self.stats = {}
         self.is_running = False
         self.paused = False
+        self.audio_frames = None
+        self.frame_index = 0
 
     def _rx(self, data: bytes):
         self.rx_count += 1
@@ -365,6 +367,8 @@ class VoiceUDP:
                     frame = UDP_SILENCE if self.idle_silence else None
                 elif self.queue:
                     frame = self.queue.popleft()
+                    if self.audio_frames is not None and self.frame_index < len(self.audio_frames):
+                        self.frame_index += 1
                     speech_tx += 1
                     if speech_tx % 250 == 1:
                         print(f"[UDP] TX speech frame #{speech_tx} ({len(frame)}B, q={len(self.queue)})")
@@ -387,6 +391,19 @@ class VoiceUDP:
 
     def stop_audio(self):
         self.queue.clear()
+        self.audio_frames = None
+        self.frame_index = 0
+
+    def seek_audio(self, seconds: float):
+        if self.audio_frames is None:
+            return False, "No seekable music track is active."
+        target = max(0, min(len(self.audio_frames), self.frame_index + int(seconds * 50)))
+        self.frame_index = target
+        self.queue.clear()
+        self.queue.extend(self.audio_frames[target:])
+        if target >= len(self.audio_frames):
+            return True, "Reached the end of the track."
+        return True, f"Moved to {target * 0.02:.1f}s."
 
     async def stop(self):
         self.is_running = False
@@ -1237,6 +1254,8 @@ class BotInstance:
         if udp is None or not getattr(udp, "is_running", False):
             return False
         udp.queue.clear()
+        udp.audio_frames = frames
+        udp.frame_index = 0
         udp.queue.extend(frames)
         print(f"[{self.uid[:8]}] [AUDIO] Queued {len(frames)} frames ({len(frames)*0.02:.1f}s)")
         return True
@@ -1721,6 +1740,8 @@ class BotInstance:
 [FFFFFF]│ /voldown or --          ➜ Decrease volume
 [FFFFFF]│ /pause                  ➜ Pause audio
 [FFFFFF]│ /resume                 ➜ Resume audio
+[FFFFFF]│ /forward [seconds]      ➜ Skip forward (default 10s)
+[FFFFFF]│ /backward [seconds]     ➜ Skip backward (default 10s)
 [FFD700]╰────────────────────────────""",
                 """[FFFFFF]🎨  C O S M E T I C  S Y S T E M
 [FFD700]╭────────────────────────────
@@ -2142,7 +2163,37 @@ class BotInstance:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Audio is already running.")
             else:
                 udp.paused = False
-                await self._send_chat_reply(reply_id, chat_type, "[00FF00]✅ Audio resumed successfully!");
+                await self._send_chat_reply(reply_id, chat_type, "[00FF00]✅ Audio resumed successfully!")
+        elif low == "/forward" or low.startswith("/forward "):
+            parts = cmd.split(maxsplit=1)
+            raw = parts[1].strip().lower().removesuffix("s") if len(parts) > 1 else "10"
+            try:
+                seconds = float(raw)
+                if not 0 < seconds <= 3600:
+                    raise ValueError
+                udp = self._active_voice_client
+                if udp is None or not getattr(udp, "is_running", False):
+                    await self._send_chat_reply(reply_id, chat_type, "[FFFF00]No active Team Voice audio session.")
+                else:
+                    ok, detail = udp.seek_audio(seconds)
+                    await self._send_chat_reply(reply_id, chat_type, f"[00FF00]⏩ Forwarded {seconds:g}s. {detail}" if ok else f"[FFFF00]{detail}")
+            except ValueError:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /forward [seconds] (example: /forward 30s)")
+        elif low == "/backward" or low.startswith("/backward "):
+            parts = cmd.split(maxsplit=1)
+            raw = parts[1].strip().lower().removesuffix("s") if len(parts) > 1 else "10"
+            try:
+                seconds = float(raw)
+                if not 0 < seconds <= 3600:
+                    raise ValueError
+                udp = self._active_voice_client
+                if udp is None or not getattr(udp, "is_running", False):
+                    await self._send_chat_reply(reply_id, chat_type, "[FFFF00]No active Team Voice audio session.")
+                else:
+                    ok, detail = udp.seek_audio(-seconds)
+                    await self._send_chat_reply(reply_id, chat_type, f"[00FF00]⏪ Backward {seconds:g}s. {detail}" if ok else f"[FFFF00]{detail}")
+            except ValueError:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /backward [seconds] (example: /backward 30s)")
         elif low == "/leave":
             await self._stop_voice_session()
             self.busy = False

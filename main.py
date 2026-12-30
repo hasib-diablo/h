@@ -364,7 +364,7 @@ class VoiceUDP:
                 if self.paused:
                     frame = UDP_SILENCE if self.idle_silence else None
                 elif self.queue:
-                    frame = self.queue.pop(0)
+                    frame = self.queue.popleft()
                     speech_tx += 1
                     if speech_tx % 250 == 1:
                         print(f"[UDP] TX speech frame #{speech_tx} ({len(frame)}B, q={len(self.queue)})")

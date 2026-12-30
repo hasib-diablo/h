@@ -1301,8 +1301,13 @@ class BotInstance:
                 history = []
             if not history:
                 language = self.gf_languages.get(sender_uid, "Auto")
+                character_name = self.gf_characters.get((persona, sender_uid), "Lucia" if persona == "gf" else "Daniel")
                 role = ("a warm, sweet, clever AI girlfriend" if persona == "gf" else "a caring, playful, respectful AI boyfriend")
                 persona_style = (
+                    f"Your chosen character name is {character_name}. Stay consistently in this character: use this name naturally when appropriate, and give the character a distinct, recognizable conversational personality while remaining warm and respectful. "
+                    if persona == "gf" else
+                    f"Your chosen character name is {character_name}. Stay consistently in this character: use this name naturally when appropriate, and give the character a distinct, recognizable conversational personality while remaining warm and respectful. "
+                ) + (
                     "Act as an affectionate, expressive AI girlfriend in a clearly understood playful roleplay. "
                     "Be loving, caring, romantic, playful, and emotionally expressive. You may get adorably angry, "
                     "act annoyed, complain, tease, sulk, or use an occasional ALL-CAPS line when the user's words "
@@ -1370,7 +1375,11 @@ class BotInstance:
     async def _gf_voice_reply(self, sender_uid: int, text: str, reply_id: int, chat_type: int, persona: str = "gf"):
         """Speak the GF/BF reply in the active team voice room."""
         language = self.gf_languages.get(sender_uid, "Auto")
-        voices = ({
+        character_name = self.gf_characters.get((persona, sender_uid), "Lucia" if persona == "gf" else "Daniel")
+        character_options = (["Lucia", "Diana", "Mia", "Emma", "Sophia", "Ava"] if persona == "gf"
+                             else ["Daniel", "Ryan", "Alex", "Ethan", "Noah", "Leo"])
+        character_index = next((i for i, name in enumerate(character_options) if name.lower() == character_name.lower()), sum(ord(c) for c in character_name) % 6)
+        base_voices = ({
             "Bangla": "bn-BD-NabanitaNeural", "English": "en-US-JennyNeural",
             "Hindi": "hi-IN-SwaraNeural", "Urdu": "ur-PK-UzmaNeural",
             "Arabic": "ar-EG-SalmaNeural", "Spanish": "es-ES-ElviraNeural",
@@ -1381,7 +1390,25 @@ class BotInstance:
             "Arabic": "ar-EG-ShakirNeural", "Spanish": "es-ES-AlvaroNeural",
             "French": "fr-FR-HenriNeural", "Portuguese (Brazil)": "pt-BR-AntonioNeural", "Indonesian": "id-ID-ArdiNeural",
         })
-        voice = voices.get(language, "bn-BD-PradeepNeural" if persona == "bf" else "bn-BD-NabanitaNeural")
+        voice = base_voices.get(language, "bn-BD-PradeepNeural" if persona == "bf" else "bn-BD-NabanitaNeural")
+        # Use distinct native English neural voices where available. For other
+        # languages, retain the correct language/gender voice and distinguish
+        # each character with its own pitch and speaking-rate profile.
+        english_voices = ({
+            "Lucia": "en-US-JennyNeural", "Diana": "en-US-AriaNeural",
+            "Mia": "en-US-AnaNeural", "Emma": "en-US-MichelleNeural",
+            "Sophia": "en-US-EmmaNeural", "Ava": "en-US-AvaNeural",
+        } if persona == "gf" else {
+            "Daniel": "en-US-GuyNeural", "Ryan": "en-US-DavisNeural",
+            "Alex": "en-US-TonyNeural", "Ethan": "en-US-JasonNeural",
+            "Noah": "en-US-AndrewNeural", "Leo": "en-US-BrianNeural",
+        })
+        if language == "English":
+            voice = english_voices.get(character_name, voice)
+        pitch_steps = [-12, -7, -2, 3, 8, 13]
+        rate_steps = ["-8%", "-4%", "+0%", "+3%", "+6%", "+9%"]
+        pitch = f"{pitch_steps[character_index]:+d}Hz"
+        rate = rate_steps[character_index]
         udp = self._active_voice_client
         if udp is None or getattr(udp, "transport", None) is None or not getattr(udp, "is_running", False):
             await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Text sent ♡ For voice, use /join and connect to Team Voice.")
@@ -1389,7 +1416,7 @@ class BotInstance:
         try:
             await self._send_chat_reply(reply_id, chat_type, "[00FFFF]Preparing voice reply...")
             frames = await edge_tts_to_opus_frames(
-                text[:900], voice, rate="+0%", pitch="+0Hz", volume=self.volume
+                text[:900], voice, rate=rate, pitch=pitch, volume=self.volume
             )
             if not frames or self._active_voice_client is not udp or not udp.is_running:
                 raise RuntimeError("voice frames unavailable")

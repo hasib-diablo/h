@@ -839,6 +839,8 @@ class BotInstance:
         self.gfv_enabled = set()
         self.bfv_enabled = set()
         self.gf_languages = {}
+        self.gf_character_pending = {}
+        self.gf_characters = {}
         self.gf_language_pending = set()
         self.gf_language_persona = {}
         self.gf_chats = {}
@@ -1430,6 +1432,41 @@ class BotInstance:
         reply_id = sender_uid if chat_type == 2 else (chat_id or self.current_squad_owner or sender_uid)
         print(f"[{self.uid[:8]}] [CHAT] uid={sender_uid} chat_id={chat_id} type={chat_type} msg={cmd}")
         low = cmd.lower()
+        gf_character_options = ["Lucia", "Diana", "Mia", "Emma", "Sophia", "Ava"]
+        bf_character_options = ["Daniel", "Ryan", "Alex", "Ethan", "Noah", "Leo"]
+        if sender_uid in self.gf_character_pending:
+            pending_persona = self.gf_character_pending.pop(sender_uid)
+            options = gf_character_options if pending_persona == "gf" else bf_character_options
+            choice = cmd.strip()
+            if choice.isdigit() and 1 <= int(choice) <= len(options):
+                character = options[int(choice) - 1]
+            else:
+                character = next((name for name in options if name.lower() == choice.lower()), "")
+            if character:
+                self.gf_characters[(pending_persona, sender_uid)] = character
+                self.gf_chats.pop(f"{pending_persona}:{sender_uid}", None)
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{pending_persona.upper()} character changed to {character}! ♡")
+            else:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invalid choice. Run the character command again to see the list.")
+            return
+        if low in ("/gfc", "/bfc"):
+            pending_persona = "gf" if low == "/gfc" else "bf"
+            options = gf_character_options if pending_persona == "gf" else bf_character_options
+            self.gf_character_pending[sender_uid] = pending_persona
+            current = self.gf_characters.get((pending_persona, sender_uid), "Default")
+            menu = f"[00D1FF]{pending_persona.upper()} CHARACTER LIST\\n[FFFFFF]Current: {current}\\n" + "\\n".join(f"{i}. {name}" for i, name in enumerate(options, 1)) + "\\n[FFD700]Reply with a number or character name."
+            await self._send_chat_reply(reply_id, chat_type, menu)
+            return
+        if low.startswith("/gfc ") or low.startswith("/bfc "):
+            pending_persona = "gf" if low.startswith("/gfc ") else "bf"
+            options = gf_character_options if pending_persona == "gf" else bf_character_options
+            requested = cmd.split(maxsplit=1)[1].strip()
+            character = next((name for name in options if name.lower() == requested.lower()), requested[:50])
+            self.gf_characters[(pending_persona, sender_uid)] = character
+            self.gf_chats.pop(f"{pending_persona}:{sender_uid}", None)
+            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{pending_persona.upper()} character changed to {character}! ♡")
+            return
+
         if sender_uid in self.gf_language_pending:
             languages = {"1": "Bangla", "2": "English", "3": "Hindi", "4": "Urdu", "5": "Arabic", "6": "Spanish", "7": "French", "8": "Portuguese (Brazil)", "9": "Indonesian"}
             aliases = {"bn": "1", "bangla": "1", "en": "2", "english": "2", "hi": "3", "hindi": "3", "ur": "4", "urdu": "4", "ar": "5", "arabic": "5", "es": "6", "spanish": "6", "fr": "7", "french": "7", "pt": "8", "portuguese": "8", "brazil": "8", "brazilian portuguese": "8", "id": "9", "indonesian": "9", "bahasa": "9", "portuguese (brazil)": "8", "bahasa indonesia": "9"}

@@ -706,6 +706,11 @@ def try_parse_voice_info(data: bytes, bot):
             
             if room_id_raw:
                 print(f"[SCANNER] Room ID: {room_id_raw}")
+                # Keep the joined-team state in sync so music commands can use
+                # the room discovered from the game packets (including invites).
+                bot.current_room_id = str(room_id_raw)
+                bot.current_squad_id = squad_id
+                bot.current_squad_owner = getattr(bot, "_last_invite_owner", None) or squad_id or getattr(bot, "account_uid", None)
                 trigger_music_pipeline(bot, str(room_id_raw), squad_id)
                 return
         except Exception: pass

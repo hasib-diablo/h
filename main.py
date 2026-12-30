@@ -1789,8 +1789,10 @@ class BotInstance:
 [AAAAAA]   Each challenge includes penalty & difficulty.""",
                 """[FFFFFF]💗  S I N G L E  C O M M A N D
 [FFD700]╭────────────────────────────
-[FFFFFF]│ SINGLE BOY
-[FFFFFF]│ /gf on                  ➜ Start AI girlfriend mode 💗
+[FFFFFF]│ AI GIRLFRIEND
+[FFFFFF]│ /gf on                  ➜ Start GF mode 💗
+[FFFFFF]│ /gfc                    ➜ Choose GF character
+[FFFFFF]│ /gf name <name>         ➜ Set custom GF display name
 [FFFFFF]│ /gf lang                ➜ Select GF language
 [FFFFFF]│ /gfv on                 ➜ GF text + female voice
 [FFFFFF]│ /gfv off                ➜ Disable GF voice
@@ -1798,8 +1800,10 @@ class BotInstance:
 [FFD700]╰────────────────────────────""",
                 """[FFFFFF]💙  S I N G L E  C O M M A N D  2
 [FFD700]╭────────────────────────────
-[FFFFFF]│ SINGLE GIRL
-[FFFFFF]│ /bf on                  ➜ Start AI boyfriend mode 💙
+[FFFFFF]│ AI BOYFRIEND
+[FFFFFF]│ /bf on                  ➜ Start BF mode 💙
+[FFFFFF]│ /bfc                    ➜ Choose BF character
+[FFFFFF]│ /bf name <name>         ➜ Set custom BF display name
 [FFFFFF]│ /bf lang                ➜ Select BF language
 [FFFFFF]│ /bfv on                 ➜ BF text + male voice
 [FFFFFF]│ /bfv off                ➜ Disable BF voice

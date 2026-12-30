@@ -1176,7 +1176,7 @@ class BotInstance:
             await self.chat_writer.drain()
             self.current_team_chat_id = str(raw_team_id)
             print(f"[{self.uid[:8]}] [CHAT] Team chat subscribed (owner={owner_uid} team={raw_team_id})")
-            await self._send_chat_reply(owner_uid, 0, "[00FF00]YT: Connected  |  TT: Connected  |  TELE: Connected")
+            await self._send_chat_reply(owner_uid, 0, "[00D9FF]✦ STAY CONNECTED ✦\n[FFFFFF]YouTube: [00D9FF]DIABLO-UPDATES\n[FFFFFF]TikTok: [00D9FF]DIABLO_APIS\n[FFFFFF]Telegram: [00D9FF]DIABLO_APIS")
         except Exception as e:
             print(f"[{self.uid[:8]}] [TEAM CHAT AUTH ERROR] {e}")
 

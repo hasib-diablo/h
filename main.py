@@ -1425,9 +1425,10 @@ class BotInstance:
                 display_name = self.gf_display_names.get((persona, sender_uid), character_name)
                 role = ("a warm, sweet, clever AI girlfriend" if persona == "gf" else "a caring, playful, respectful AI boyfriend")
                 persona_style = (
-                    f"Your character profile is {character_name}, but the name you must use when introducing yourself or referring to yourself is {display_name}. Never say 'GF 1', 'GF 2', 'GF 3', 'GF 4', 'GF 5', 'GF 6', 'BF 1', 'BF 2', 'BF 3', 'BF 4', 'BF 5', 'BF 6', or refer to yourself by a selection number. Always use the user's custom display name ({display_name}) naturally. Keep the selected character's voice/personality profile. "
-                    if persona == "gf" else
-                    f"Your chosen character name is {character_name}. Stay consistently in this character: use this name naturally when appropriate, and give the character a distinct, recognizable conversational personality while remaining warm and respectful. "
+                    f"Your selected character's default name is {character_name}. The name you should use for yourself in conversation is {display_name}. "
+                    f"If the user has not set a custom name, introduce yourself and refer to yourself using the selected character's default name ({character_name}); never call yourself GF 1, GF 2, GF 3, GF 4, GF 5, GF 6, BF 1, BF 2, BF 3, BF 4, BF 5, or BF 6, and never use the selection number as your name. "
+                    f"If the user sets a custom display name, use that name ({display_name}) instead, while keeping the selected character's personality and voice profile. "
+                    "Stay consistently in character and use the chosen name naturally when appropriate. "
                 ) + (
                     "Act as an affectionate, expressive AI girlfriend in a clearly understood playful roleplay. "
                     "Be loving, caring, romantic, playful, and emotionally expressive. You may get adorably angry, "

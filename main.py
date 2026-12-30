@@ -315,6 +315,7 @@ class VoiceUDP:
         self.paused = False
         self.audio_frames = None
         self.frame_index = 0
+        self.gf_voice_frame_ids = set()
 
     def _rx(self, data: bytes):
         self.rx_count += 1
@@ -367,6 +368,7 @@ class VoiceUDP:
                     frame = UDP_SILENCE if self.idle_silence else None
                 elif self.queue:
                     frame = self.queue.popleft()
+                    self.gf_voice_frame_ids.discard(id(frame))
                     if self.audio_frames is not None and self.frame_index < len(self.audio_frames):
                         self.frame_index += 1
                     speech_tx += 1
@@ -868,6 +870,7 @@ class BotInstance:
         self.gf_language_persona = {}
         self.gf_chats = {}
         self.gf_locks = {}
+        self.gf_voice_generation = {}
         self.gf_client = None
         self.gf_client_lock = asyncio.Lock()
         self.playlist_chat_id = None
@@ -1526,13 +1529,18 @@ class BotInstance:
         if udp is None or getattr(udp, "transport", None) is None or not getattr(udp, "is_running", False):
             await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Text sent ♡ For voice, use /join and connect to Team Voice.")
             return
+        generation = self.gf_voice_generation.get(sender_uid, 0)
         try:
             await self._send_chat_reply(reply_id, chat_type, "[00FFFF]Preparing voice reply...")
             frames = await edge_tts_to_opus_frames(
                 text[:900], voice, rate=rate, pitch=pitch, volume=self.volume
             )
+            if generation != self.gf_voice_generation.get(sender_uid, 0):
+                print(f"[{self.uid[:8]}] [GF VOICE] Cancelled before playback (user disabled voice)")
+                return
             if not frames or self._active_voice_client is not udp or not udp.is_running:
                 raise RuntimeError("voice frames unavailable")
+            udp.gf_voice_frame_ids.update(id(frame) for frame in frames)
             udp.queue.extend(frames)
             deadline = time.monotonic() + max(3.0, len(frames) * 0.02 + 2.0)
             while udp.queue and time.monotonic() < deadline:
@@ -1628,7 +1636,14 @@ class BotInstance:
             return
         if low == "/gfv off":
             self.gfv_enabled.discard(sender_uid)
-            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]GF Voice OFF. Text GF mode remains available.")
+            self.gf_voice_generation[sender_uid] = self.gf_voice_generation.get(sender_uid, 0) + 1
+            udp = self._active_voice_client
+            if udp is not None and getattr(udp, "is_running", False):
+                cancel_ids = udp.gf_voice_frame_ids
+                if cancel_ids:
+                    udp.queue = deque(frame for frame in udp.queue if id(frame) not in cancel_ids)
+                    cancel_ids.clear()
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]GF Voice OFF. Current and pending GF speech cancelled; text mode remains available.")
             return
         if low in ("/bfv on", "/bfv"):
             self.bfv_enabled.add(sender_uid)

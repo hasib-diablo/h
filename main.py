@@ -315,7 +315,7 @@ class VoiceUDP:
         self.paused = False
         self.audio_frames = None
         self.frame_index = 0
-        self.gf_voice_frame_ids = set()
+        self.gf_voice_frame_ids = {}
 
     def _rx(self, data: bytes):
         self.rx_count += 1
@@ -368,7 +368,8 @@ class VoiceUDP:
                     frame = UDP_SILENCE if self.idle_silence else None
                 elif self.queue:
                     frame = self.queue.popleft()
-                    self.gf_voice_frame_ids.discard(id(frame))
+                    for _voice_ids in self.gf_voice_frame_ids.values():
+                        _voice_ids.discard(id(frame))
                     if self.audio_frames is not None and self.frame_index < len(self.audio_frames):
                         self.frame_index += 1
                     speech_tx += 1
@@ -1540,16 +1541,10 @@ class BotInstance:
                 return
             if not frames or self._active_voice_client is not udp or not udp.is_running:
                 raise RuntimeError("voice frames unavailable")
-            udp.gf_voice_frame_ids.update(id(frame) for frame in frames)
+            voice_ids = udp.gf_voice_frame_ids.setdefault(sender_uid, set())
+            voice_ids.update(id(frame) for frame in frames)
             udp.queue.extend(frames)
-            deadline = time.monotonic() + max(3.0, len(frames) * 0.02 + 2.0)
-            while udp.queue and time.monotonic() < deadline:
-                if udp.task is None or udp.task.done() or not udp.is_running:
-                    raise RuntimeError("voice sender stopped")
-                await asyncio.sleep(0.05)
-            if udp.queue:
-                raise RuntimeError("voice sender stalled")
-            print(f"[{self.uid[:8]}] [GF VOICE] Spoke {len(frames)} frames using {voice}")
+            print(f"[{self.uid[:8]}] [GF VOICE] Started {len(frames)} frames using {voice}")
         except Exception as exc:
             print(f"[{self.uid[:8]}] [GF VOICE ERROR] {type(exc).__name__}: {exc}")
             await self._send_chat_reply(reply_id, chat_type, "[FF0000]Voice failed. Check Team Voice connection.")
@@ -1639,7 +1634,7 @@ class BotInstance:
             self.gf_voice_generation[sender_uid] = self.gf_voice_generation.get(sender_uid, 0) + 1
             udp = self._active_voice_client
             if udp is not None and getattr(udp, "is_running", False):
-                cancel_ids = udp.gf_voice_frame_ids
+                cancel_ids = udp.gf_voice_frame_ids.get(sender_uid, set())
                 if cancel_ids:
                     udp.queue = deque(frame for frame in udp.queue if id(frame) not in cancel_ids)
                     cancel_ids.clear()
@@ -1652,7 +1647,14 @@ class BotInstance:
             return
         if low == "/bfv off":
             self.bfv_enabled.discard(sender_uid)
-            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]BF Voice OFF. Text BF mode remains available.")
+            self.gf_voice_generation[sender_uid] = self.gf_voice_generation.get(sender_uid, 0) + 1
+            udp = self._active_voice_client
+            if udp is not None and getattr(udp, "is_running", False):
+                cancel_ids = udp.gf_voice_frame_ids.get(sender_uid, set())
+                if cancel_ids:
+                    udp.queue = deque(frame for frame in udp.queue if id(frame) not in cancel_ids)
+                    cancel_ids.clear()
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]BF Voice OFF. Current and pending BF speech cancelled; text mode remains available.")
             return
         if low in ("/gf lang", "/gf language", "/bf lang", "/bf language") or low.startswith(("/gf lang ", "/gf language ", "/bf lang ", "/bf language ")):
             persona_name = "BF" if low.startswith("/bf") else "GF"
@@ -1707,13 +1709,13 @@ class BotInstance:
                 answer = await self._gf_reply(sender_uid, cmd, persona=persona)
                 prefix = "[87CEFA]☾ " if persona == "bf" else "[FFB6C1]♡ "
                 reply_text = answer.strip()
+                voice_on = sender_uid in (self.bfv_enabled if persona == "bf" else self.gfv_enabled)
+                if voice_on:
+                    await self._gf_voice_reply(sender_uid, answer, reply_id, chat_type, persona=persona)
                 for start in range(0, len(reply_text), 200):
                     await self._send_chat_reply(reply_id, chat_type, prefix + reply_text[start:start + 200])
                     if start + 200 < len(reply_text):
                         await asyncio.sleep(0.2)
-                voice_on = sender_uid in (self.bfv_enabled if persona == "bf" else self.gfv_enabled)
-                if voice_on:
-                    await self._gf_voice_reply(sender_uid, answer, reply_id, chat_type, persona=persona)
             except Exception as exc:
                 # Log the exception reason for diagnosis; never log cookie values.
                 safe_error = str(exc).replace("\\n", " ")[:240]

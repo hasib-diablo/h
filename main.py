@@ -867,6 +867,7 @@ class BotInstance:
         self.gf_languages = {}
         self.gf_character_pending = {}
         self.gf_characters = {}
+        self.gf_display_names = {}
         self.gf_language_pending = set()
         self.gf_language_persona = {}
         self.gf_chats = {}
@@ -1631,6 +1632,7 @@ class BotInstance:
             return
         if low == "/gfv off":
             self.gfv_enabled.discard(sender_uid)
+            self.gf_enabled.discard(sender_uid)
             self.gf_voice_generation[sender_uid] = self.gf_voice_generation.get(sender_uid, 0) + 1
             udp = self._active_voice_client
             if udp is not None and getattr(udp, "is_running", False):
@@ -1647,6 +1649,7 @@ class BotInstance:
             return
         if low == "/bfv off":
             self.bfv_enabled.discard(sender_uid)
+            self.bf_enabled.discard(sender_uid)
             self.gf_voice_generation[sender_uid] = self.gf_voice_generation.get(sender_uid, 0) + 1
             udp = self._active_voice_client
             if udp is not None and getattr(udp, "is_running", False):
@@ -1655,6 +1658,15 @@ class BotInstance:
                     udp.queue = deque(frame for frame in udp.queue if id(frame) not in cancel_ids)
                     cancel_ids.clear()
             await self._send_chat_reply(reply_id, chat_type, "[FFFF00]BF Voice OFF. Current and pending BF speech cancelled; text mode remains available.")
+            return
+        if low.startswith("/gf name ") or low.startswith("/bf name "):
+            persona_name = "bf" if low.startswith("/bf name ") else "gf"
+            display_name = cmd.split(maxsplit=2)[2].strip()[:32]
+            if not display_name:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /gf name <name> or /bf name <name>")
+            else:
+                self.gf_display_names[(persona_name, sender_uid)] = display_name
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{persona_name.upper()} name set to {display_name}.")
             return
         if low in ("/gf lang", "/gf language", "/bf lang", "/bf language") or low.startswith(("/gf lang ", "/gf language ", "/bf lang ", "/bf language ")):
             persona_name = "BF" if low.startswith("/bf") else "GF"
@@ -1706,6 +1718,8 @@ class BotInstance:
         persona = "bf" if sender_uid in self.bf_enabled else ("gf" if sender_uid in self.gf_enabled else None)
         if persona and not low.startswith("/"):
             try:
+                display_name = self.gf_display_names.get((persona, sender_uid), "Lucia" if persona == "gf" else "Daniel")
+                await self._send_chat_reply(reply_id, chat_type, f"[00FFFF]{display_name} is typing...")
                 answer = await self._gf_reply(sender_uid, cmd, persona=persona)
                 prefix = "[87CEFA]☾ " if persona == "bf" else "[FFB6C1]♡ "
                 reply_text = answer.strip()

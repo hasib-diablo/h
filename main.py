@@ -1535,7 +1535,6 @@ class BotInstance:
             return
         generation = self.gf_voice_generation.get(sender_uid, 0)
         try:
-            await self._send_chat_reply(reply_id, chat_type, "[00FFFF]Preparing voice reply...")
             frames = await edge_tts_to_opus_frames(
                 text[:900], voice, rate=rate, pitch=pitch, volume=self.volume
             )

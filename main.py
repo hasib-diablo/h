@@ -1590,7 +1590,7 @@ class BotInstance:
             if character:
                 self.gf_characters[(pending_persona, sender_uid)] = character
                 self.gf_chats.pop(f"{pending_persona}:{sender_uid}", None)
-                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{pending_persona.upper()} character changed to {character}! ♡")
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{pending_persona.upper()} character changed to {character}! ♡\n[FFFFFF]Custom display name: /{pending_persona} name <name>")
             else:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invalid choice. Run the character command again to see the list.")
             return
@@ -1719,7 +1719,7 @@ class BotInstance:
         persona = "bf" if sender_uid in self.bf_enabled else ("gf" if sender_uid in self.gf_enabled else None)
         if persona and not low.startswith("/"):
             try:
-                display_name = self.gf_characters.get((persona, sender_uid), "Lucia" if persona == "gf" else "Daniel")
+                display_name = self.gf_display_names.get((persona, sender_uid), self.gf_characters.get((persona, sender_uid), "Lucia" if persona == "gf" else "Daniel"))
                 await self._send_chat_reply(reply_id, chat_type, f"[00FFFF]{display_name} is typing...")
                 answer = await self._gf_reply(sender_uid, cmd, persona=persona)
                 prefix = "[87CEFA]☾ " if persona == "bf" else "[FFB6C1]♡ "

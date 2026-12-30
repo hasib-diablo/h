@@ -1,5 +1,6 @@
 #!/usr/bin/env python3 / GRTC Voice Bot.
 import asyncio
+from collections import deque
 import threading
 import time
 import os
@@ -212,6 +213,53 @@ def built_udp_audio(seq: int, ts: int, session: int, opus_frame: bytes, ssrc: in
     return b"\x41\x6f" + struct.pack(">HIII", seq & 0xFFFF, ts & 0xFFFFFFFF, ssrc & 0xFFFFFFFF, int(session)) + opus_frame
 
 
+async def _opus_frames_from_ogg(data: bytes) -> List[bytes]:
+    pk, cur, p = [], b"", 0
+    while p + 27 <= len(data) and data[p:p + 4] == b"OggS":
+        n = data[p + 26]
+        seg = data[p + 27:p + 27 + n]
+        q = p + 27 + n
+        if q + sum(seg) > len(data):
+            break
+        for length in seg:
+            cur += data[q:q + length]
+            q += length
+            if length < 255:
+                pk.append(cur)
+                cur = b""
+        p = q
+    return pk[2:]
+
+
+async def opus_frames_from_bytes(audio_data: bytes, bitrate: str = "64k", volume: float = 1.0) -> List[bytes]:
+    """Decode in-memory TTS audio and encode Opus without temporary-file I/O."""
+    if not audio_data:
+        return []
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-vn",
+        "-ac", "1", "-ar", "48000",
+        "-af", f"volume={max(0.1, min(2.0, float(volume))):.2f}",
+        "-c:a", "libopus", "-application", "audio", "-frame_duration", "20",
+        "-b:a", bitrate, "-cutoff", "20000", "-f", "ogg", "pipe:1",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE
+    )
+    data, err = await proc.communicate(input=audio_data)
+    if proc.returncode != 0 or not data:
+        print(f"[AUDIO] in-memory ffmpeg failed: {err.decode(errors='ignore')[:200]}")
+        return []
+    return await _opus_frames_from_ogg(data)
+
+
+async def edge_tts_to_opus_frames(text: str, voice: str, rate: str = "+0%", pitch: str = "+0Hz", volume: float = 1.0) -> List[bytes]:
+    """Generate speech in memory and convert directly to Opus frames."""
+    chunks = bytearray()
+    async for event in edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).stream():
+        if event.get("type") == "audio":
+            chunks.extend(event.get("data", b""))
+    return await opus_frames_from_bytes(bytes(chunks), volume=volume)
+
+
 async def opus_frames_from_file(path: str, bitrate: str = "64k", volume: float = 1.0) -> List[bytes]:
     if not os.path.exists(path):
         print(f"[AUDIO] File not found: {path}")
@@ -227,20 +275,7 @@ async def opus_frames_from_file(path: str, bitrate: str = "64k", volume: float =
     if proc.returncode != 0 or not data:
         print(f"[AUDIO] ffmpeg failed: {err.decode(errors='ignore')[:200]}")
         return []
-    pk, cur, p = [], b"", 0
-    while p + 27 <= len(data) and data[p:p + 4] == b"OggS":
-        n = data[p + 26]
-        seg = data[p + 27:p + 27 + n]
-        q = p + 27 + n
-        for l in seg:
-            cur += data[q:q + l]
-            q += l
-            if l < 255:
-                pk.append(cur)
-                cur = b""
-        p = q
-    return pk[2:]
-
+    return await _opus_frames_from_ogg(data)
 
 def _clean_track_title(raw: str, max_len: int = 26) -> str:
     """Shorten YouTube titles cleanly for Free Fire's narrow in-game chat box."""
@@ -274,7 +309,7 @@ class VoiceUDP:
         self.task = None
         self.hello_ev = asyncio.Event()
         self.rx_count = 0
-        self.queue: List[bytes] = []
+        self.queue = deque()
         self.stats = {}
         self.is_running = False
         self.paused = False
@@ -1100,9 +1135,6 @@ class BotInstance:
         if udp is None or getattr(udp, "transport", None) is None:
             await self._send_chat_reply(reply_id, chat_type, "[FF0000]Bot is not connected to a Team Voice room. Join a team first.")
             return
-        # Recover the sender task if it stopped unexpectedly while the UDP
-        # connection itself is still active. Without this, frames can be
-        # queued successfully but never transmitted.
         if getattr(udp, "task", None) is None or udp.task.done():
             udp.task = None
             udp.is_running = False
@@ -1110,47 +1142,28 @@ class BotInstance:
         if not getattr(udp, "is_running", False):
             await self._send_chat_reply(reply_id, chat_type, "[FF0000]Voice audio sender is not running. Rejoin Team Voice and try again.")
             return
-        temp_mp3 = None
         try:
-            await self._send_random_progress(reply_id, chat_type, "Preparing speech", "start")
-            fd, temp_mp3 = tempfile.mkstemp(prefix="diablo_say_", suffix=".mp3")
-            os.close(fd)
-            communicate = edge_tts.Communicate(
-                text,
-                "en-US-ChristopherNeural",
-                rate="-10%",
-                pitch="-15Hz",
+            await self._send_chat_reply(reply_id, chat_type, "[00FFFF]Generating voice...")
+            frames = await edge_tts_to_opus_frames(
+                text, "en-US-ChristopherNeural", rate="-5%", pitch="-5Hz",
+                volume=self.volume
             )
-            await communicate.save(temp_mp3)
-            await self._send_random_progress(reply_id, chat_type, "Speech generated", "middle")
-            frames = await opus_frames_from_file(temp_mp3, volume=self.volume)
-            if frames and self._active_voice_client is udp and udp.is_running:
-                await self._send_random_progress(reply_id, chat_type, "Preparing audio", "encode")
-                udp.queue.extend(frames)
-                queued = len(frames)
-                # Wait briefly for the 20 ms UDP sender loop to consume the
-                # queue; report a sender failure rather than a false success.
-                deadline = time.monotonic() + max(3.0, queued * 0.02 + 2.0)
-                while udp.queue and time.monotonic() < deadline:
-                    if udp.task is None or udp.task.done() or not udp.is_running:
-                        raise RuntimeError("voice UDP sender stopped before audio was transmitted")
-                    await asyncio.sleep(0.05)
-                if udp.queue:
-                    raise RuntimeError(f"voice UDP sender stalled with {len(udp.queue)} frames pending")
-                await self._send_random_progress(reply_id, chat_type, "Speech ready", "done")
-                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Speaking: [00FFFF]{text[:120]}")
-                print(f"[{self.uid[:8]}] [SAY] Transmitted {queued} voice frames")
-            else:
-                await self._send_chat_reply(reply_id, chat_type, "[FF0000]Could not generate voice audio.")
+            if not frames or self._active_voice_client is not udp or not udp.is_running:
+                raise RuntimeError("voice frames unavailable")
+            udp.queue.extend(frames)
+            queued = len(frames)
+            deadline = time.monotonic() + max(3.0, queued * 0.02 + 2.0)
+            while udp.queue and time.monotonic() < deadline:
+                if udp.task is None or udp.task.done() or not udp.is_running:
+                    raise RuntimeError("voice UDP sender stopped before audio was transmitted")
+                await asyncio.sleep(0.05)
+            if udp.queue:
+                raise RuntimeError(f"voice UDP sender stalled with {len(udp.queue)} frames pending")
+            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Speaking: [00FFFF]{text[:120]}")
+            print(f"[{self.uid[:8]}] [SAY] Transmitted {queued} voice frames")
         except Exception as e:
             print(f"[{self.uid[:8]}] [SAY TTS ERROR] {e}")
             await self._send_chat_reply(reply_id, chat_type, "[FF0000]Text-to-speech failed. Please try again.")
-        finally:
-            if temp_mp3 and os.path.exists(temp_mp3):
-                try:
-                    os.remove(temp_mp3)
-                except Exception:
-                    pass
 
     async def _subscribe_team_chat(self, owner_uid: int, raw_team_id: str):
         if not self.chat_writer or self.chat_writer.is_closing() or not self.pgen or not raw_team_id:
@@ -1354,7 +1367,6 @@ class BotInstance:
 
     async def _gf_voice_reply(self, sender_uid: int, text: str, reply_id: int, chat_type: int, persona: str = "gf"):
         """Speak the GF/BF reply in the active team voice room."""
-        import os
         language = self.gf_languages.get(sender_uid, "Auto")
         voices = ({
             "Bangla": "bn-BD-NabanitaNeural", "English": "en-US-JennyNeural",
@@ -1372,12 +1384,11 @@ class BotInstance:
         if udp is None or getattr(udp, "transport", None) is None or not getattr(udp, "is_running", False):
             await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Text sent ♡ For voice, use /join and connect to Team Voice.")
             return
-        temp_mp3 = None
         try:
-            fd, temp_mp3 = tempfile.mkstemp(prefix="diablo_gf_voice_", suffix=".mp3")
-            os.close(fd)
-            await edge_tts.Communicate(text[:900], voice, rate="-5%", pitch="+5Hz").save(temp_mp3)
-            frames = await opus_frames_from_file(temp_mp3, volume=self.volume)
+            await self._send_chat_reply(reply_id, chat_type, "[00FFFF]Preparing voice reply...")
+            frames = await edge_tts_to_opus_frames(
+                text[:900], voice, rate="+0%", pitch="+0Hz", volume=self.volume
+            )
             if not frames or self._active_voice_client is not udp or not udp.is_running:
                 raise RuntimeError("voice frames unavailable")
             udp.queue.extend(frames)
@@ -1392,12 +1403,6 @@ class BotInstance:
         except Exception as exc:
             print(f"[{self.uid[:8]}] [GF VOICE ERROR] {type(exc).__name__}: {exc}")
             await self._send_chat_reply(reply_id, chat_type, "[FF0000]Voice failed. Check Team Voice connection.")
-        finally:
-            if temp_mp3 and os.path.exists(temp_mp3):
-                try:
-                    os.remove(temp_mp3)
-                except Exception:
-                    pass
 
     async def _handle_chat_packet(self, payload: bytes):
         if not payload:
@@ -1425,25 +1430,19 @@ class BotInstance:
         reply_id = sender_uid if chat_type == 2 else (chat_id or self.current_squad_owner or sender_uid)
         print(f"[{self.uid[:8]}] [CHAT] uid={sender_uid} chat_id={chat_id} type={chat_type} msg={cmd}")
         low = cmd.lower()
-        if sender_uid in self.gf_language_pending and not low.startswith("/"):
+        if sender_uid in self.gf_language_pending:
             languages = {"1": "Bangla", "2": "English", "3": "Hindi", "4": "Urdu", "5": "Arabic", "6": "Spanish", "7": "French", "8": "Portuguese (Brazil)", "9": "Indonesian"}
-            choice = cmd.strip().lower()
-            aliases = {"bn": "1", "bangla": "1", "en": "2", "english": "2", "hi": "3", "hindi": "3", "ur": "4", "urdu": "4", "ar": "5", "arabic": "5", "es": "6", "spanish": "6", "fr": "7", "french": "7", "pt": "8", "portuguese": "8", "brazil": "8", "brazilian portuguese": "8", "id": "9", "indonesian": "9", "bahasa": "9"}
+            aliases = {"bn": "1", "bangla": "1", "en": "2", "english": "2", "hi": "3", "hindi": "3", "ur": "4", "urdu": "4", "ar": "5", "arabic": "5", "es": "6", "spanish": "6", "fr": "7", "french": "7", "pt": "8", "portuguese": "8", "brazil": "8", "brazilian portuguese": "8", "id": "9", "indonesian": "9", "bahasa": "9", "portuguese (brazil)": "8", "bahasa indonesia": "9"}
+            choice = cmd.strip().lower().lstrip("/").replace("language ", "").strip()
             choice = aliases.get(choice, choice)
             if choice in languages:
                 self.gf_languages[sender_uid] = languages[choice]
-                persona_name = self.gf_language_persona.pop(sender_uid, "GF/BF")
-                # Changing language stops the currently enabled GF/BF mode and voice.
-                self.gf_enabled.discard(sender_uid)
-                self.bf_enabled.discard(sender_uid)
-                self.gfv_enabled.discard(sender_uid)
-                self.bfv_enabled.discard(sender_uid)
-                self.gf_chats.pop(f"gf:{sender_uid}", None)
-                self.gf_chats.pop(f"bf:{sender_uid}", None)
+                persona_name = self.gf_language_persona.pop(sender_uid, "GF")
                 self.gf_language_pending.discard(sender_uid)
-                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{persona_name} language changed to {languages[choice]}! ♡ {persona_name} OFF. Use /{persona_name.lower()} to start.")
+                self.gf_chats.pop(f"{persona_name.lower()}:{sender_uid}", None)
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{persona_name} language successfully changed to {languages[choice]}! ♡")
             else:
-                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invalid choice. Send 1-9 or a language name.")
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invalid language. Send 1-9, /1-/9, or a language name.")
             return
         if low in ("/gfv on", "/gfv"):
             self.gfv_enabled.add(sender_uid)
@@ -1467,11 +1466,11 @@ class BotInstance:
             self.gf_language_pending.add(sender_uid)
             self.gf_language_persona[sender_uid] = "BF" if low.startswith("/bf") else "GF"
             persona_name = self.gf_language_persona[sender_uid]
-            menu = (f"[00D1FF]{persona_name} LANGUAGE ☾\n"
-                    "[FFFFFF]1. Bangla\n2. English\n3. हिन्दी (Hindi)\n"
-                    "4. اردو (Urdu)\n5. العربية (Arabic)\n6. Español (Spanish)\n"
-                    "7. Français (French)\n8. Português (Brazil)\n9. Bahasa Indonesia\n"
-                    "[FFD700]Reply with a number or language name.")
+            menu = (f"[00D1FF]{persona_name} LANGUAGE SETTINGS ☾\n"
+                    "[FFFFFF]1. Bangla\n2. English\n3. Hindi\n"
+                    "4. Urdu\n5. Arabic\n6. Spanish\n"
+                    "7. French\n8. Portuguese (Brazil)\n9. Indonesian\n"
+                    "[FFD700]Reply with 1-9 or send a language name (example: Bangla).")
             await self._send_chat_reply(reply_id, chat_type, menu)
             return
         if low in ("/gf on", "/gf"):
@@ -1815,7 +1814,7 @@ class BotInstance:
                     reply_id, chat_type,
                     f"[FF0000]/{mode_size} failed. Check the game connection and try again."
                 )
-        elif low.startswith("/join"):
+        elif low == "/join" or low.startswith("/join "):
             tc = "".join(ch for ch in cmd[5:] if ch.isdigit())
             if not tc:
                 await self._send_chat_reply(reply_id, chat_type, "[FF0000]Usage: /join <teamcode>")
@@ -2010,6 +2009,48 @@ class BotInstance:
         elif low == "/wyr":
             prompts = ["Would you rather explore space or the deep ocean?","Would you rather master every instrument or every language?","Would you rather travel to the past or the future?","Would you rather have unlimited books or unlimited music?"]
             await self._send_chat_reply(reply_id, chat_type, "[00D1FF]🤔 WOULD YOU RATHER?\n" + random.choice(prompts))
+        elif low == "/truth":
+            prompts = ["What is one thing you are afraid to tell your friends?","What is your most embarrassing gaming moment?","Who was your first crush?","What is one habit you want to change?","What is the biggest lie you have ever told?"]
+            await self._send_chat_reply(reply_id, chat_type, "[00D1FF]🧠 TRUTH QUESTION\n" + random.choice(prompts))
+        elif low == "/quiz":
+            questions = [
+                ("Which planet is known as the Red Planet?", ["A) Venus", "B) Mars", "C) Jupiter"], "B) Mars"),
+                ("What is the largest ocean on Earth?", ["A) Atlantic", "B) Indian", "C) Pacific"], "C) Pacific"),
+                ("How many sides does a hexagon have?", ["A) 5", "B) 6", "C) 8"], "B) 6"),
+                ("Which language is primarily used to style web pages?", ["A) HTML", "B) CSS", "C) SQL"], "B) CSS"),
+            ]
+            question, choices, answer = random.choice(questions)
+            await self._send_chat_reply(reply_id, chat_type, "[00D1FF]❓ QUICK QUIZ\n" + question + "\n" + " | ".join(choices) + "\n[00FF00]Answer: " + answer)
+        elif low == "/roll":
+            a, b = random.randint(1, 6), random.randint(1, 6)
+            await self._send_chat_reply(reply_id, chat_type, f"[00D1FF]🎲 Dice: {a} + {b} = {a+b}")
+        elif low == "/weather":
+            messages = ["☀️ The vibe is sunny today—keep smiling!", "🌧️ A little rain can't stop your shine.", "🌤️ Mixed vibes today; take it easy and stay positive."]
+            await self._send_chat_reply(reply_id, chat_type, "[00D1FF]🌦️ FUN WEATHER (not live data)\n" + random.choice(messages))
+        elif low.startswith("/love "):
+            name = cmd.split(maxsplit=1)[1].strip()
+            lines = [f"💗 {name}, you make ordinary moments feel special.", f"🌹 {name}, your smile can brighten someone's whole day.", f"✨ {name}, you deserve a love that feels safe and genuine."]
+            await self._send_chat_reply(reply_id, chat_type, random.choice(lines) if name else "[FFFF00]Usage: /love <name>")
+        elif low.startswith("/gali "):
+            name = cmd.split(maxsplit=1)[1].strip()
+            lines = [f"😂 {name}, your brain is still loading on 2G!", f"😅 {name}, even your shadow needs a GPS to follow you.", f"🤣 {name}, your plans have more bugs than a beta app!"]
+            await self._send_chat_reply(reply_id, chat_type, random.choice(lines) if name else "[FFFF00]Usage: /gali <name>")
+        elif low.startswith("/rt "):
+            name = cmd.split(maxsplit=1)[1].strip()
+            messages = [f"Hey {name}, hope your day is going great!", f"{name}, stay strong and keep smiling!", f"What's up, {name}? Sending positive vibes your way!"]
+            await self._send_chat_reply(reply_id, chat_type, random.choice(messages) if name else "[FFFF00]Usage: /rt <name>")
+        elif low == "/dare" or low.startswith("/dare "):
+            parts = cmd.split(maxsplit=1)
+            lang = parts[1].strip().lower() if len(parts) > 1 else "en"
+            dares = {
+                "en": ["Send a kind message to someone in the room.", "Share your funniest gaming fail.", "Say one thing you appreciate about your squad."],
+                "bn": ["রুমের কাউকে একটি সুন্দর মেসেজ দাও।", "তোমার সবচেয়ে মজার গেমিং ভুলটি বলো।", "স্কোয়াডের একজনের ভালো একটি গুণ বলো।"],
+                "hi": ["रूम में किसी को एक प्यारा संदेश भेजो।", "अपनी सबसे मजेदार गेमिंग गलती बताओ।", "अपनी टीम के किसी एक सदस्य की अच्छी बात बताओ।"],
+            }
+            if lang not in dares:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /dare [en|bn|hi]")
+            else:
+                await self._send_chat_reply(reply_id, chat_type, "[00D1FF]🔥 DARE CHALLENGE\n" + random.choice(dares[lang]))
         elif low.startswith("/lag"):
             parts = cmd.strip().split()
             if len(parts) != 2 or not parts[1].isdigit():

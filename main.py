@@ -1993,6 +1993,31 @@ class BotInstance:
                 return
             await self._send_chat_reply(reply_id, chat_type, f"[00FFFF]Joining team {tc}...")
             asyncio.create_task(self._chat_join_cmd(tc, reply_id, chat_type))
+        elif low.startswith("/s search "):
+            query = cmd[10:].strip()
+            if query:
+                asyncio.create_task(self._spotify_download_and_play(query, reply_id, chat_type))
+            else:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /s search <song name>")
+        elif low == "/s search":
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /s search <song name>")
+        elif low == "/s play" or low.startswith("/s play "):
+            parts = cmd.split(maxsplit=2)
+            if len(parts) == 2:
+                if not self.spotify_playlist:
+                    await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Spotify playlist empty. Use /s search <song>.")
+                else:
+                    rows = ["[FFFF00]Spotify Playlist:"]
+                    for i, item in enumerate(self.spotify_playlist[:8]):
+                        rows.append(f"[FFFFFF]{i+1}. [00FFFF]{_clean_track_title(item['title'], 28)}")
+                    rows.append("[00FF00]Use /s play <num>")
+                    await self._send_chat_reply(reply_id, chat_type, "\\n".join(rows))
+            elif parts[2].isdigit():
+                asyncio.create_task(self._spotify_play_cached(int(parts[2]) - 1, reply_id, chat_type))
+            else:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /s play [number]")
+        elif low == "/s":
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Spotify: /s search <song> | /s play [number]")
         elif low.startswith("/spotify "):
             query = cmd[9:].strip()
             if query:

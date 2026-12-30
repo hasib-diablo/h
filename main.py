@@ -623,19 +623,10 @@ async def run_voice_session(bot, ip: str, port: int, chat_id: str, uid: int, aud
         ok_24 = await wait_type(0x24, 4.0)
         ok_38 = await wait_type(0x38, 4.0)
         print(f"[VOICE2] Ready acks: 0x1f={ok_1f} 0x24={ok_24} 0x38={ok_38}")
-        # Only expose this UDP client to playback after the voice handshake.
-        if not (ok_1f or ok_24 or ok_38):
-            raise RuntimeError("Voice room did not acknowledge the join handshake")
         bot._active_voice_client = udp
-        bot._active_voice_room_id = str(chat_id)
         await tx(writer, built_voice_bin_packet(session, uid, chat_id, ip, int(port), now_stamp(), region), "BIN(#13)")
 
-        pending_audio = getattr(bot, "_pending_voice_audio", None)
-        bot._pending_voice_audio = None
-        if pending_audio:
-            pending_file, pending_cleanup = pending_audio
-            await bot._play_file_into_udp(pending_file, cleanup=pending_cleanup)
-        elif audio_file:
+        if audio_file:
             await bot._play_file_into_udp(audio_file, cleanup=cleanup)
 
         print("[VOICE2] Voice active! Keep-alive PING running (5s).")
@@ -685,39 +676,15 @@ def trigger_music_pipeline(bot, gvoice_room_id, gvoice_squad_id, audio_file="s1.
                 chat_id = chat_id[len(_pfx):]
                 break
 
-        # Serialize room switches and ignore duplicate scanner packets for the
-        # same room. This prevents an old voice socket from replacing a new one.
-        lock = getattr(bot, "_voice_pipeline_lock", None)
-        if lock is None:
-            lock = asyncio.Lock()
-            bot._voice_pipeline_lock = lock
-        async with lock:
-            task = getattr(bot, "_voice_task", None)
-            active = getattr(bot, "_active_voice_client", None)
-            if (getattr(bot, "_voice_target_room_id", None) == chat_id
-                    and task is not None and not task.done()):
-                if audio_file and audio_file != "s1.mp3":
-                    if active is not None and getattr(active, "is_running", False):
-                        await bot._play_file_into_udp(audio_file, cleanup=cleanup)
-                    else:
-                        bot._pending_voice_audio = (audio_file, cleanup)
-                return
-
-            await bot._stop_voice_session()
-            bot._voice_target_room_id = chat_id
-            bot._active_voice_room_id = None
-
-            res = await send_voice_server(chat_id, region)
-            if not res or not isinstance(res.get(1), str) or not isinstance(res.get(2), int):
-                print(f"[VOICE] Failed to get voice server redirect for room={chat_id}")
-                bot.busy = False
-                bot._voice_target_room_id = None
-                return
-
-            bot._voice_task = asyncio.create_task(
-                run_voice_session(bot, res[1], res[2], chat_id, bot.account_uid,
-                                  audio_file=audio_file, cleanup=cleanup)
-            )
+        res = await send_voice_server(chat_id, region)
+        if not res or not isinstance(res.get(1), str) or not isinstance(res.get(2), int):
+            print("[VOICE] Failed to get voice server redirect")
+            bot.busy = False
+            return
+        await bot._stop_voice_session()
+        bot._voice_task = asyncio.create_task(
+            run_voice_session(bot, res[1], res[2], chat_id, bot.account_uid, audio_file=audio_file, cleanup=cleanup)
+        )
 
     if bot._main_loop and bot._main_loop.is_running():
         asyncio.run_coroutine_threadsafe(_run(), bot._main_loop)
@@ -882,11 +849,7 @@ class BotInstance:
         self._read_task = None
         self._chat_read_task = None
         self._active_voice_client = None
-        self._active_voice_room_id = None
-        self._voice_target_room_id = None
-        self._pending_voice_audio = None
-        self._voice_pipeline_lock = asyncio.Lock()
-        self._voice_task = None
+                self._voice_task = None
         self.is_online = False
         self.busy = False
         self.cooldown_until = 0
@@ -943,8 +906,6 @@ class BotInstance:
             except Exception:
                 pass
             self._active_voice_client = None
-        self._active_voice_room_id = None
-        self._voice_target_room_id = None
         if self._voice_task and not self._voice_task.done():
             self._voice_task.cancel()
             try:
@@ -1299,17 +1260,6 @@ class BotInstance:
         udp = self._active_voice_client
         if udp is None or not getattr(udp, "is_running", False):
             return False
-        active_room = str(getattr(self, "_active_voice_room_id", "") or "")
-        current_room = str(getattr(self, "current_room_id", "") or "")
-        if active_room and current_room:
-            region = str(getattr(self, "region", "BD") or "BD").upper()
-            for prefix in ("VN_", "BB_", "IDC1_", f"{region}_"):
-                if current_room.startswith(prefix):
-                    current_room = current_room[len(prefix):]
-                    break
-            if active_room != current_room:
-                print(f"[{self.uid[:8]}] [VOICE] Refusing playback on stale room {active_room}; current={current_room}")
-                return False
         udp.queue.clear()
         udp.audio_frames = frames
         udp.frame_index = 0

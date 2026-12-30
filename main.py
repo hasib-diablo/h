@@ -1640,7 +1640,7 @@ class BotInstance:
                 if cancel_ids:
                     udp.queue = deque(frame for frame in udp.queue if id(frame) not in cancel_ids)
                     cancel_ids.clear()
-            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]GF Voice OFF. Current and pending GF speech cancelled; text mode remains available.")
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]GF mode and voice OFF. Current and pending GF speech cancelled.")
             return
         if low in ("/bfv on", "/bfv"):
             self.bfv_enabled.add(sender_uid)
@@ -1657,7 +1657,7 @@ class BotInstance:
                 if cancel_ids:
                     udp.queue = deque(frame for frame in udp.queue if id(frame) not in cancel_ids)
                     cancel_ids.clear()
-            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]BF Voice OFF. Current and pending BF speech cancelled; text mode remains available.")
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]BF mode and voice OFF. Current and pending BF speech cancelled.")
             return
         if low.startswith("/gf name ") or low.startswith("/bf name "):
             persona_name = "bf" if low.startswith("/bf name ") else "gf"

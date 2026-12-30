@@ -1599,7 +1599,7 @@ class BotInstance:
             options = gf_character_options if pending_persona == "gf" else bf_character_options
             self.gf_character_pending[sender_uid] = pending_persona
             current = self.gf_characters.get((pending_persona, sender_uid), "Default")
-            menu = f"[00D1FF]{pending_persona.upper()} CHARACTER LIST\\n[FFFFFF]Current: {current}\\n" + "\\n".join(f"{i}. {name}" for i, name in enumerate(options, 1)) + "\\n[FFD700]Reply with a number or character name."
+            menu = f"[00D1FF]{pending_persona.upper()} CHARACTER LIST\n[FFFFFF]Current: {current}\n" + "\n".join(f"{i}. {name}" for i, name in enumerate(options, 1)) + "\n[FFD700]Reply with a number or character name."
             await self._send_chat_reply(reply_id, chat_type, menu)
             return
         if low.startswith("/gfc ") or low.startswith("/bfc "):
@@ -1719,7 +1719,7 @@ class BotInstance:
         persona = "bf" if sender_uid in self.bf_enabled else ("gf" if sender_uid in self.gf_enabled else None)
         if persona and not low.startswith("/"):
             try:
-                display_name = self.gf_display_names.get((persona, sender_uid), "Lucia" if persona == "gf" else "Daniel")
+                display_name = self.gf_characters.get((persona, sender_uid), "Lucia" if persona == "gf" else "Daniel")
                 await self._send_chat_reply(reply_id, chat_type, f"[00FFFF]{display_name} is typing...")
                 answer = await self._gf_reply(sender_uid, cmd, persona=persona)
                 prefix = "[87CEFA]☾ " if persona == "bf" else "[FFB6C1]♡ "

@@ -630,7 +630,12 @@ async def run_voice_session(bot, ip: str, port: int, chat_id: str, uid: int, aud
         bot._active_voice_room_id = str(chat_id)
         await tx(writer, built_voice_bin_packet(session, uid, chat_id, ip, int(port), now_stamp(), region), "BIN(#13)")
 
-        if audio_file:
+        pending_audio = getattr(bot, "_pending_voice_audio", None)
+        bot._pending_voice_audio = None
+        if pending_audio:
+            pending_file, pending_cleanup = pending_audio
+            await bot._play_file_into_udp(pending_file, cleanup=pending_cleanup)
+        elif audio_file:
             await bot._play_file_into_udp(audio_file, cleanup=cleanup)
 
         print("[VOICE2] Voice active! Keep-alive PING running (5s).")
@@ -691,8 +696,11 @@ def trigger_music_pipeline(bot, gvoice_room_id, gvoice_squad_id, audio_file="s1.
             active = getattr(bot, "_active_voice_client", None)
             if (getattr(bot, "_voice_target_room_id", None) == chat_id
                     and task is not None and not task.done()):
-                if audio_file and active is not None and getattr(active, "is_running", False):
-                    await bot._play_file_into_udp(audio_file, cleanup=cleanup)
+                if audio_file and audio_file != "s1.mp3":
+                    if active is not None and getattr(active, "is_running", False):
+                        await bot._play_file_into_udp(audio_file, cleanup=cleanup)
+                    else:
+                        bot._pending_voice_audio = (audio_file, cleanup)
                 return
 
             await bot._stop_voice_session()
@@ -876,6 +884,7 @@ class BotInstance:
         self._active_voice_client = None
         self._active_voice_room_id = None
         self._voice_target_room_id = None
+        self._pending_voice_audio = None
         self._voice_pipeline_lock = asyncio.Lock()
         self._voice_task = None
         self.is_online = False

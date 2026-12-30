@@ -1241,28 +1241,41 @@ class BotInstance:
         return True
 
     async def _download_and_play_youtube(self, url: str, title: str, reply_id: int, chat_type: int):
-        yt_cmd = shutil.which("yt-dlp") or "yt-dlp"
-        tmp_dir = tempfile.mkdtemp(prefix="musicff_")
-        out_tmpl = os.path.join(tmp_dir, "track.%(ext)s")
-        target_mp3 = os.path.join(tmp_dir, "track.mp3")
+        # Reuse cached MP3 files stored on playlist entries.
+        target_mp3 = next(
+            (item.get("audio_file") for item in self.music_playlist
+             if item.get("url") == url and item.get("audio_file") and os.path.isfile(item.get("audio_file"))),
+            None
+        )
+        tmp_dir = None
         try:
-            await self._send_random_progress(reply_id, chat_type, "Downloading song", "start")
-            proc = await asyncio.create_subprocess_exec(
-                yt_cmd, "-x", "--audio-format", "mp3", "--audio-quality", "0",
-                "-o", out_tmpl, "--no-playlist", url,
-                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
-            )
-            _, stderr = await proc.communicate()
-            if proc.returncode != 0 or not os.path.exists(target_mp3):
-                err_txt = stderr.decode("utf-8", errors="ignore")[:120]
-                print(f"[{self.uid[:8]}] [YT DOWNLOAD ERROR] {err_txt}")
-                await self._send_chat_reply(reply_id, chat_type, "[FF0000]Download failed! Try another song.")
-                shutil.rmtree(tmp_dir, ignore_errors=True)
-                return
+            if not target_mp3:
+                yt_cmd = shutil.which("yt-dlp") or "yt-dlp"
+                tmp_dir = tempfile.mkdtemp(prefix="musicff_")
+                out_tmpl = os.path.join(tmp_dir, "track.%(ext)s")
+                target_mp3 = os.path.join(tmp_dir, "track.mp3")
+                await self._send_random_progress(reply_id, chat_type, "Downloading song", "start")
+                proc = await asyncio.create_subprocess_exec(
+                    yt_cmd, "-x", "--audio-format", "mp3", "--audio-quality", "0",
+                    "-o", out_tmpl, "--no-playlist", url,
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+                )
+                _, stderr = await proc.communicate()
+                if proc.returncode != 0 or not os.path.exists(target_mp3):
+                    err_txt = stderr.decode("utf-8", errors="ignore")[:120]
+                    print(f"[{self.uid[:8]}] [YT DOWNLOAD ERROR] {err_txt}")
+                    await self._send_chat_reply(reply_id, chat_type, "[FF0000]Download failed! Try another song.")
+                    shutil.rmtree(tmp_dir, ignore_errors=True)
+                    return
+                for item in self.music_playlist:
+                    if item.get("url") == url:
+                        item["audio_file"] = target_mp3
+                await self._send_random_progress(reply_id, chat_type, "Download complete", "middle")
+            else:
+                await self._send_chat_reply(reply_id, chat_type, "[00FF00]Using cached audio — no download needed.")
 
-            await self._send_random_progress(reply_id, chat_type, "Download complete", "middle")
             if self._active_voice_client is not None and getattr(self._active_voice_client, "is_running", False):
-                ok = await self._play_file_into_udp(target_mp3, cleanup=True)
+                ok = await self._play_file_into_udp(target_mp3, cleanup=False)
                 if ok:
                     await self._send_random_progress(reply_id, chat_type, "Audio prepared", "encode")
                     await self._send_random_progress(reply_id, chat_type, "Playback ready", "done")
@@ -1270,14 +1283,14 @@ class BotInstance:
                 await self._send_chat_reply(reply_id, chat_type, msg)
             elif self.current_room_id:
                 self.busy = True
-                trigger_music_pipeline(self, self.current_room_id, self.current_squad_id, audio_file=target_mp3, cleanup=True)
+                trigger_music_pipeline(self, self.current_room_id, self.current_squad_id, audio_file=target_mp3, cleanup=False)
                 await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Now playing: [00FFFF]{_clean_track_title(title, 28)}")
             else:
-                shutil.rmtree(tmp_dir, ignore_errors=True)
-                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Saved to playlist! Invite bot or use /join <teamcode> to play.")
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Audio cached in playlist. Invite bot or use /join <teamcode> to play.")
         except Exception as e:
             print(f"[{self.uid[:8]}] [YT PLAY ERROR] {e}")
-            shutil.rmtree(tmp_dir, ignore_errors=True)
+            if tmp_dir and not os.path.isfile(target_mp3 or ""):
+                shutil.rmtree(tmp_dir, ignore_errors=True)
             await self._send_chat_reply(reply_id, chat_type, "[FF0000]Playback error! Please try again.")
 
     async def _chat_join_cmd(self, team_code: str, reply_id: int, chat_type: int):

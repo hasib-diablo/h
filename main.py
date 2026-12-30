@@ -849,7 +849,7 @@ class BotInstance:
         self._read_task = None
         self._chat_read_task = None
         self._active_voice_client = None
-                self._voice_task = None
+        self._voice_task = None
         self.is_online = False
         self.busy = False
         self.cooldown_until = 0

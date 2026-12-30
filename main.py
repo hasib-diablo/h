@@ -838,6 +838,7 @@ class BotInstance:
         self.pgen = None
         self._main_loop = None
         self.music_playlist = []
+        self.spotify_playlist = []
         self.temp_search_results = []
         self.gf_enabled = set()
         self.bf_enabled = set()
@@ -1293,6 +1294,81 @@ class BotInstance:
                 shutil.rmtree(tmp_dir, ignore_errors=True)
             await self._send_chat_reply(reply_id, chat_type, "[FF0000]Playback error! Please try again.")
 
+    async def _spotify_download_and_play(self, query: str, reply_id: int, chat_type: int):
+        import aiohttp
+        safe_query = query.strip()
+        if not safe_query:
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /spotify <song name>")
+            return
+        await self._send_chat_reply(reply_id, chat_type, f"[00FFFF]Searching Spotify: {safe_query}...")
+        temp_dir = tempfile.mkdtemp(prefix="diablo_spotify_")
+        audio_path = os.path.join(temp_dir, "spotify_track.mp3")
+        try:
+            api_url = "https://yt-video-48hk.onrender.com/spotify"
+            timeout = aiohttp.ClientTimeout(total=90, connect=20)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(api_url, params={"q": safe_query}) as response:
+                    if response.status != 200:
+                        detail = (await response.text())[:160]
+                        raise RuntimeError(f"Spotify API HTTP {response.status}: {detail}")
+                    content_type = response.headers.get("Content-Type", "").lower()
+                    if "audio/" not in content_type and "octet-stream" not in content_type:
+                        # Some deployments may return JSON metadata with a direct audio URL.
+                        body = await response.read()
+                        try:
+                            payload = json.loads(body.decode("utf-8", errors="replace"))
+                        except Exception:
+                            payload = {}
+                        audio_url = payload.get("url") or payload.get("download_url") or payload.get("audio")
+                        if not audio_url:
+                            raise RuntimeError(f"Spotify API returned unsupported content type: {content_type or 'unknown'}")
+                        async with session.get(audio_url) as audio_response:
+                            audio_response.raise_for_status()
+                            audio_bytes = await audio_response.read()
+                    else:
+                        audio_bytes = await response.read()
+            if not audio_bytes:
+                raise RuntimeError("Spotify API returned an empty audio file")
+            with open(audio_path, "wb") as audio_file:
+                audio_file.write(audio_bytes)
+            item = {"title": safe_query, "audio_file": audio_path, "source": "spotify"}
+            self.spotify_playlist.append(item)
+            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Spotify audio ready: [00FFFF]{_clean_track_title(safe_query, 28)}")
+            if self._active_voice_client is not None and getattr(self._active_voice_client, "is_running", False):
+                ok = await self._play_file_into_udp(audio_path, cleanup=False)
+                await self._send_chat_reply(reply_id, chat_type,
+                    f"[00FF00]Now playing Spotify: [00FFFF]{_clean_track_title(safe_query, 28)}" if ok else "[FF0000]Spotify audio encode failed.")
+            elif self.current_room_id:
+                self.busy = True
+                trigger_music_pipeline(self, self.current_room_id, self.current_squad_id, audio_file=audio_path, cleanup=False)
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Playing Spotify: [00FFFF]{_clean_track_title(safe_query, 28)}")
+            else:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Saved to Spotify playlist. Invite bot, then use /spotifyplay 1.")
+        except Exception as e:
+            print(f"[{self.uid[:8]}] [SPOTIFY ERROR] {e}")
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            await self._send_chat_reply(reply_id, chat_type, "[FF0000]Spotify request failed. Try another song later.")
+
+    async def _spotify_play_cached(self, index: int, reply_id: int, chat_type: int):
+        if index < 0 or index >= len(self.spotify_playlist):
+            await self._send_chat_reply(reply_id, chat_type, f"[FF0000]Invalid Spotify number. Total: {len(self.spotify_playlist)}")
+            return
+        item = self.spotify_playlist[index]
+        audio_path = item.get("audio_file")
+        if not audio_path or not os.path.isfile(audio_path):
+            await self._send_chat_reply(reply_id, chat_type, "[FF0000]Cached Spotify audio is missing. Run /spotify <song> again.")
+            return
+        if self._active_voice_client is not None and getattr(self._active_voice_client, "is_running", False):
+            ok = await self._play_file_into_udp(audio_path, cleanup=False)
+            await self._send_chat_reply(reply_id, chat_type,
+                f"[00FF00]Now playing Spotify: [00FFFF]{_clean_track_title(item['title'], 28)}" if ok else "[FF0000]Spotify audio encode failed.")
+        elif self.current_room_id:
+            self.busy = True
+            trigger_music_pipeline(self, self.current_room_id, self.current_squad_id, audio_file=audio_path, cleanup=False)
+            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Playing Spotify: [00FFFF]{_clean_track_title(item['title'], 28)}")
+        else:
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invite bot or use /join <teamcode> before Spotify playback.")
+
     async def _chat_join_cmd(self, team_code: str, reply_id: int, chat_type: int):
         ok, msg = await self.run_host_bot(team_code, stay_in_team=True)
         reply = f"[00FF00]Joined team {team_code} & playing music!" if ok else f"[FF0000]Join failed: {msg}"
@@ -1632,6 +1708,8 @@ class BotInstance:
 [FFD700]╭────────────────────────────
 [FFFFFF]│ /join <teamcode>        ➜ Join team
 [FFFFFF]│ /search <song>          ➜ Search YouTube
+[FFFFFF]│ /spotify <song>         ➜ Play from Spotify API
+[FFFFFF]│ /spotifyplay [num]      ➜ Replay Spotify cache
 [FFFFFF]│ /play [num]             ➜ Play / playlist
 [FFFFFF]│ /remove <num>           ➜ Remove song
 [FFFFFF]│ /stop                   ➜ Stop music
@@ -1915,6 +1993,29 @@ class BotInstance:
                 return
             await self._send_chat_reply(reply_id, chat_type, f"[00FFFF]Joining team {tc}...")
             asyncio.create_task(self._chat_join_cmd(tc, reply_id, chat_type))
+        elif low.startswith("/spotify "):
+            query = cmd[9:].strip()
+            if query:
+                asyncio.create_task(self._spotify_download_and_play(query, reply_id, chat_type))
+            else:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /spotify <song name>")
+        elif low == "/spotify":
+            await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /spotify <song name>")
+        elif low.startswith("/spotifyplay"):
+            parts = cmd.split(maxsplit=1)
+            if len(parts) == 1:
+                if not self.spotify_playlist:
+                    await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Spotify playlist empty. Use /spotify <song>.")
+                else:
+                    rows = ["[FFFF00]Spotify Playlist (separate from YouTube):"]
+                    for i, item in enumerate(self.spotify_playlist[:8]):
+                        rows.append(f"[FFFFFF]{i+1}. [00FFFF]{_clean_track_title(item['title'], 28)}")
+                    rows.append("[00FF00]Use /spotifyplay <num>")
+                    await self._send_chat_reply(reply_id, chat_type, "\n".join(rows))
+            elif parts[1].strip().isdigit():
+                asyncio.create_task(self._spotify_play_cached(int(parts[1].strip()) - 1, reply_id, chat_type))
+            else:
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /spotifyplay [number]")
         elif low.startswith("/search "):
             query = cmd[8:].strip()
             if not query:

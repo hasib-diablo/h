@@ -1301,14 +1301,14 @@ class BotInstance:
             return False
         active_room = str(getattr(self, "_active_voice_room_id", "") or "")
         current_room = str(getattr(self, "current_room_id", "") or "")
-        if current_room:
+        if active_room and current_room:
             region = str(getattr(self, "region", "BD") or "BD").upper()
             for prefix in ("VN_", "BB_", "IDC1_", f"{region}_"):
                 if current_room.startswith(prefix):
                     current_room = current_room[len(prefix):]
                     break
-            if not active_room or active_room != current_room:
-                print(f"[{self.uid[:8]}] [VOICE] Refusing playback: active_room={active_room or 'unknown'} current={current_room}; reconnect required")
+            if active_room != current_room:
+                print(f"[{self.uid[:8]}] [VOICE] Refusing playback on stale room {active_room}; current={current_room}")
                 return False
         udp.queue.clear()
         udp.audio_frames = frames
@@ -1410,13 +1410,14 @@ class BotInstance:
             item = {"title": safe_query, "audio_file": audio_path, "source": "spotify"}
             self.spotify_playlist.append(item)
             await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Spotify audio ready: [00FFFF]{_clean_track_title(safe_query, 28)}")
-            if self.current_room_id:
+            if self._active_voice_client is not None and getattr(self._active_voice_client, "is_running", False):
+                ok = await self._play_file_into_udp(audio_path, cleanup=False)
+                await self._send_chat_reply(reply_id, chat_type,
+                    f"[00FF00]Now playing Spotify: [00FFFF]{_clean_track_title(safe_query, 28)}" if ok else "[FF0000]Spotify audio encode failed.")
+            elif self.current_room_id:
                 self.busy = True
-                # Route every Spotify play through the room-aware pipeline.
-                # It validates the active room and reconnects instead of
-                # trusting a stale UDP client from the previous team.
                 trigger_music_pipeline(self, self.current_room_id, self.current_squad_id, audio_file=audio_path, cleanup=False)
-                await self._send_chat_reply(reply_id, chat_type, f"[00FFFF]Connecting Spotify audio to current voice room: [FFFFFF]{_clean_track_title(safe_query, 28)}")
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Playing Spotify: [00FFFF]{_clean_track_title(safe_query, 28)}")
             else:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Saved to Spotify playlist. Invite bot, then use /spotifyplay 1.")
         except Exception as e:
@@ -1433,10 +1434,14 @@ class BotInstance:
         if not audio_path or not os.path.isfile(audio_path):
             await self._send_chat_reply(reply_id, chat_type, "[FF0000]Cached Spotify audio is missing. Run /spotify <song> again.")
             return
-        if self.current_room_id:
+        if self._active_voice_client is not None and getattr(self._active_voice_client, "is_running", False):
+            ok = await self._play_file_into_udp(audio_path, cleanup=False)
+            await self._send_chat_reply(reply_id, chat_type,
+                f"[00FF00]Now playing Spotify: [00FFFF]{_clean_track_title(item['title'], 28)}" if ok else "[FF0000]Spotify audio encode failed.")
+        elif self.current_room_id:
             self.busy = True
             trigger_music_pipeline(self, self.current_room_id, self.current_squad_id, audio_file=audio_path, cleanup=False)
-            await self._send_chat_reply(reply_id, chat_type, f"[00FFFF]Connecting Spotify audio to current voice room: [FFFFFF]{_clean_track_title(item['title'], 28)}")
+            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Playing Spotify: [00FFFF]{_clean_track_title(item['title'], 28)}")
         else:
             await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invite bot or use /join <teamcode> before Spotify playback.")
 

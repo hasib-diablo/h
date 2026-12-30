@@ -1738,10 +1738,6 @@ class BotInstance:
 [FFFFFF]│ /say <text>             ➜ Team voice message
 [FFFFFF]│ /volup or ++            ➜ Increase volume
 [FFFFFF]│ /voldown or --          ➜ Decrease volume
-[FFFFFF]│ /pause                  ➜ Pause audio
-[FFFFFF]│ /resume                 ➜ Resume audio
-[FFFFFF]│ /forward [seconds]      ➜ Skip forward (default 10s)
-[FFFFFF]│ /backward [seconds]     ➜ Skip backward (default 10s)
 [FFD700]╰────────────────────────────""",
                 """[FFFFFF]🎨  C O S M E T I C  S Y S T E M
 [FFD700]╭────────────────────────────
@@ -1822,6 +1818,10 @@ class BotInstance:
 [FFD700]╭────────────────────────────
 [FFFFFF]│ /spotify <song>         ➜ Direct Spotify playback
 [FFFFFF]│ /spotifyplay [num]      ➜ Spotify playlist / replay
+[FFFFFF]│ /pause                  ➜ Pause music
+[FFFFFF]│ /resume                 ➜ Resume music
+[FFFFFF]│ /forward [seconds]      ➜ Forward (default 10s)
+[FFFFFF]│ /backward [seconds]     ➜ Backward (default 10s)
 [FFD700]╰────────────────────────────""",
                 """[00FFFF]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 [FF00FF]          ◈ D I A B L O ◈

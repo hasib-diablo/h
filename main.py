@@ -1326,40 +1326,92 @@ class BotInstance:
         if not safe_query:
             await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /spotify <song name>")
             return
+
         await self._send_chat_reply(reply_id, chat_type, f"[00FFFF]Searching Spotify: {safe_query}...")
         temp_dir = tempfile.mkdtemp(prefix="diablo_spotify_")
         audio_path = os.path.join(temp_dir, "spotify_track.mp3")
-        try:
-            api_url = "https://yt-video-48hk.onrender.com/spotify"
-            timeout = aiohttp.ClientTimeout(total=90, connect=20)
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(api_url, params={"q": safe_query}) as response:
-                    if response.status != 200:
-                        detail = (await response.text())[:160]
-                        raise RuntimeError(f"Spotify API HTTP {response.status}: {detail}")
-                    content_type = response.headers.get("Content-Type", "").lower()
-                    if "audio/" not in content_type and "octet-stream" not in content_type:
-                        # Some deployments may return JSON metadata with a direct audio URL.
-                        body = await response.read()
-                        try:
-                            payload = json.loads(body.decode("utf-8", errors="replace"))
-                        except Exception:
-                            payload = {}
-                        audio_url = payload.get("url") or payload.get("download_url") or payload.get("audio")
-                        if not audio_url:
-                            raise RuntimeError(f"Spotify API returned unsupported content type: {content_type or 'unknown'}")
-                        async with session.get(audio_url) as audio_response:
-                            audio_response.raise_for_status()
+        timeout = aiohttp.ClientTimeout(total=120, connect=25)
+        failures = []
+
+        async def _read_audio_response(session, url, params=None):
+            async with session.get(url, params=params, allow_redirects=True) as response:
+                if response.status != 200:
+                    detail = (await response.text())[:160]
+                    raise RuntimeError(f"HTTP {response.status}: {detail}")
+                content_type = response.headers.get("Content-Type", "").lower()
+                body = await response.read()
+                if not body:
+                    raise RuntimeError("empty response")
+                if "audio/" in content_type or "octet-stream" in content_type or body[:3] == b"ID3" or body[:4] == b"\xff\xfb":
+                    return body
+
+                try:
+                    payload = json.loads(body.decode("utf-8", errors="replace"))
+                except Exception:
+                    raise RuntimeError(f"unsupported response type: {content_type or 'unknown'}")
+
+                # Accept common response shapes returned by music APIs.
+                candidates = []
+                if isinstance(payload, dict):
+                    for key in ("audio_url", "download_url", "stream_url", "play_url", "url", "audio", "download", "stream"):
+                        value = payload.get(key)
+                        if isinstance(value, str) and value.startswith(("http://", "https://")):
+                            candidates.append(value)
+                    for key in ("data", "result", "track"):
+                        nested = payload.get(key)
+                        if isinstance(nested, dict):
+                            for subkey in ("audio_url", "download_url", "stream_url", "play_url", "url", "audio", "download", "stream"):
+                                value = nested.get(subkey)
+                                if isinstance(value, str) and value.startswith(("http://", "https://")):
+                                    candidates.append(value)
+                if not candidates:
+                    raise RuntimeError("JSON response did not contain a playable audio URL")
+
+                last_error = None
+                for audio_url in dict.fromkeys(candidates):
+                    try:
+                        async with session.get(audio_url, allow_redirects=True) as audio_response:
+                            if audio_response.status != 200:
+                                last_error = RuntimeError(f"audio URL HTTP {audio_response.status}")
+                                continue
                             audio_bytes = await audio_response.read()
-                    else:
-                        audio_bytes = await response.read()
+                            if audio_bytes:
+                                return audio_bytes
+                            last_error = RuntimeError("empty audio URL response")
+                    except Exception as exc:
+                        last_error = exc
+                raise last_error or RuntimeError("no playable audio URL")
+
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            # Keep the existing Spotify source first; use DIABLO PLAY SONG API
+            # as a secondary provider when the original endpoint is limited/down.
+            providers = [
+                ("spotify", "https://yt-video-48hk.onrender.com/spotify", "query"),
+                ("diablo-download", "https://diablo-music-api.onrender.com/download", "query"),
+                ("diablo-play", "https://diablo-music-api.onrender.com/play", "query"),
+                ("diablo-stream", "https://diablo-music-api.onrender.com/stream", "query"),
+            ]
+            audio_bytes = None
+            used_provider = None
+            for provider_name, endpoint, _ in providers:
+                try:
+                    audio_bytes = await _read_audio_response(session, endpoint, {"q": safe_query})
+                    if audio_bytes:
+                        used_provider = provider_name
+                        break
+                except Exception as exc:
+                    failures.append(f"{provider_name}: {str(exc)[:180]}")
+                    print(f"[{self.uid[:8]}] [SPOTIFY FALLBACK] {provider_name} failed: {exc}")
+
+        try:
             if not audio_bytes:
-                raise RuntimeError("Spotify API returned an empty audio file")
+                raise RuntimeError("All Spotify providers failed: " + " | ".join(failures[-4:]))
             with open(audio_path, "wb") as audio_file:
                 audio_file.write(audio_bytes)
+
             item = {"title": safe_query, "audio_file": audio_path, "source": "spotify"}
             self.spotify_playlist.append(item)
-            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Spotify audio ready: [00FFFF]{_clean_track_title(safe_query, 28)}")
+            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Spotify audio ready: [00FFFF]{_clean_track_title(safe_query, 28)} [AAAAAA]({used_provider})")
             if self._active_voice_client is not None and getattr(self._active_voice_client, "is_running", False):
                 ok = await self._play_file_into_udp(audio_path, cleanup=False)
                 await self._send_chat_reply(reply_id, chat_type,
@@ -1373,7 +1425,7 @@ class BotInstance:
         except Exception as e:
             print(f"[{self.uid[:8]}] [SPOTIFY ERROR] {e}")
             shutil.rmtree(temp_dir, ignore_errors=True)
-            await self._send_chat_reply(reply_id, chat_type, "[FF0000]Spotify request failed. Try another song later.")
+            await self._send_chat_reply(reply_id, chat_type, "[FF0000]Spotify request failed. All fallback providers are unavailable. Try again later.")
 
     async def _spotify_play_cached(self, index: int, reply_id: int, chat_type: int):
         if index < 0 or index >= len(self.spotify_playlist):

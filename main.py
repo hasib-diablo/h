@@ -1460,13 +1460,26 @@ class BotInstance:
         session_key = f"{persona}:{sender_uid}"
         lock = self.gf_locks.setdefault(session_key, asyncio.Lock())
         async with lock:
-            raw_keys = os.getenv("GEMINI_API_KEYS", "")
-            keys = [item.strip() for item in raw_keys.replace("\\n", ",").replace("\\r", ",").replace("\n", ",").split(",") if item.strip()]
-            single_key = os.getenv("GEMINI_API_KEY", "").strip()
-            if single_key and single_key not in keys:
-                keys.insert(0, single_key)
+            # Load Gemini keys from Render Secret File (/etc/secrets/apis.txt),
+            # local apis.txt, and optional environment variables.
+            keys = []
+            for key_file in ("/etc/secrets/apis.txt", os.path.join(os.path.dirname(os.path.abspath(__file__)), "apis.txt")):
+                try:
+                    with open(key_file, "r", encoding="utf-8") as file:
+                        file_keys = file.read()
+                    keys.extend(item.strip() for item in file_keys.replace("\\r", "\n").replace(",", "\n").splitlines() if item.strip() and not item.strip().startswith("#"))
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    pass
+
+            for env_name in ("GEMINI_API_KEYS", "GEMINI_API_KEY"):
+                raw_keys = os.getenv(env_name, "")
+                keys.extend(item.strip() for item in raw_keys.replace("\\n", ",").replace("\\r", ",").replace("\n", ",").split(",") if item.strip())
+
+            keys = list(dict.fromkeys(keys))
             if not keys:
-                raise RuntimeError("Missing GEMINI_API_KEY or GEMINI_API_KEYS environment variable")
+                raise RuntimeError("No Gemini API keys found. Add keys to Render Secret File apis.txt or GEMINI_API_KEYS.")
 
             history = self.gf_chats.get(session_key)
             if not isinstance(history, list):

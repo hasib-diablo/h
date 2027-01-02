@@ -887,9 +887,11 @@ async def run_voice_session(bot, ip: str, port: int, chat_id: str, uid: int, aud
                     if isinstance(ev, dict):
                         if ev.get("type") == "BIN":
                             # RX event is still processed; omit noisy console output.
+                            pass
                         else:
                             f1 = ev.get(1) if isinstance(ev.get(1), dict) else ev.get(1)
                             # RX event is still processed; omit noisy console output.
+                            pass
             except (asyncio.CancelledError, asyncio.IncompleteReadError, asyncio.TimeoutError):
                 pass
             except Exception as e:

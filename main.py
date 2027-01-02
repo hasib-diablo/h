@@ -462,23 +462,58 @@ class VoiceUDP:
             payload = {"contents":[{"parts":[{"text":prompt},{"inline_data":{"mime_type":"audio/wav","data":encoded}}]}],
                        "generationConfig":{"temperature":0.65,"maxOutputTokens":120}}
             answer = ""
-            for key in keys:
+            # Discover models allowed for each API key instead of hard-coding
+            # a model that may not be enabled for that Google AI Studio project.
+            for key_index, key in enumerate(keys, 1):
                 try:
-                    def _request():
-                        return requests.post(
-                            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-                            params={"key":key}, json=payload, timeout=35
+                    def _list_models():
+                        return requests.get(
+                            "https://generativelanguage.googleapis.com/v1beta/models",
+                            params={"key": key}, timeout=20
                         )
-                    response = await asyncio.to_thread(_request)
-                    if response.ok:
-                        data = response.json()
-                        answer = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                        if answer:
-                            break
+                    model_response = await asyncio.to_thread(_list_models)
+                    model_names = []
+                    if model_response.ok:
+                        for item in model_response.json().get("models", []):
+                            methods = item.get("supportedGenerationMethods", [])
+                            name = item.get("name", "")
+                            if "generateContent" in methods and name.startswith("models/"):
+                                model_names.append(name.split("/", 1)[1])
                     else:
-                        print(f"[VOICE REPLY] Gemini HTTP {response.status_code}: {response.text[:240]}")
+                        print(f"[VOICE REPLY] Model discovery HTTP {model_response.status_code}: {model_response.text[:180]}")
+
+                    preferred = [
+                        "gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash",
+                        "gemini-3.5-flash-lite", "gemini-3-flash-preview",
+                        "gemini-2.5-flash"
+                    ]
+                    available = [m for m in preferred if m in model_names]
+                    available.extend(m for m in model_names if "flash" in m.lower() and m not in available)
+                    # Try only a few supported Flash models to keep voice replies fast.
+                    for model in available[:5]:
+                        try:
+                            def _request(model_name=model):
+                                return requests.post(
+                                    f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent",
+                                    params={"key": key}, json=payload, timeout=35
+                                )
+                            response = await asyncio.to_thread(_request)
+                            if response.ok:
+                                data = response.json()
+                                answer = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                                if answer:
+                                    print(f"[VOICE REPLY] Model selected: {model}")
+                                    break
+                            else:
+                                print(f"[VOICE REPLY] {model} HTTP {response.status_code}: {response.text[:180]}")
+                        except Exception as exc:
+                            print(f"[VOICE REPLY] {model} request error: {type(exc).__name__}: {exc}")
+                    if answer:
+                        break
+                    if not model_names:
+                        print(f"[VOICE REPLY] No generateContent models listed for API key {key_index}")
                 except Exception as exc:
-                    print(f"[VOICE REPLY] Gemini request error: {type(exc).__name__}: {exc}")
+                    print(f"[VOICE REPLY] API key {key_index} model discovery failed: {type(exc).__name__}: {exc}")
                     continue
             if not answer or not self.voice_reply_enabled:
                 return

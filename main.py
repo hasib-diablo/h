@@ -2118,12 +2118,15 @@ class BotInstance:
 [FFFFFF]        ADVANCED DIGITAL SYSTEM
 [FFD700]       INNOVATION  •  PRECISION  •  POWER
 [00FFFF]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"""
-                """[FFFFFF]🎙️  V O I C E  S Y S T E M
+                """[FFFFFF]🎙️  V O I C E  C O M M A N D S
 [FFD700]╭────────────────────────────
-[FFFFFF]│ /vr                     ➜ Enable voice reply
-[FFFFFF]│ /vr off                 ➜ Disable voice reply
+[FFFFFF]│ /vr                     ➜ Enable AI voice reply
+[FFFFFF]│ /vr off                 ➜ Disable AI voice reply
 [FFFFFF]│ /mimic_on               ➜ Enable live voice mimic
 [FFFFFF]│ /mimic_off              ➜ Disable live voice mimic
+[FFFFFF]│ /ce                     ➜ Enable emote mimic
+[FFFFFF]│ /ce off                 ➜ Disable emote mimic
+[FFFFFF]│ /mimic <uid> <emote>    ➜ Send emote mimic
 [FFD700]╰────────────────────────────""",
             )
             for index, section in enumerate(help_sections):

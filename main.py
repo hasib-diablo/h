@@ -319,6 +319,8 @@ class VoiceUDP:
         self.mimic_queue = deque(maxlen=100)
         self.voice_mimic_enabled = False
         self.voice_reply_enabled = False
+        self.voice_text_enabled = False
+        self.text_reply_callback = None
         self.voice_reply_packets = asyncio.Queue(maxsize=500)
         self.voice_reply_task = None
 
@@ -344,7 +346,7 @@ class VoiceUDP:
                 # memory usage without limit.
                 if self.voice_mimic_enabled:
                     self.mimic_queue.append(bytes(payload))
-                if self.voice_reply_enabled and not self.voice_reply_packets.full():
+                if (self.voice_reply_enabled or self.voice_text_enabled) and not self.voice_reply_packets.full():
                     self.voice_reply_packets.put_nowait((sess, bytes(payload)))
 
     async def hello(self, tries: int = 3, wait: float = 1.0) -> bool:
@@ -414,7 +416,7 @@ class VoiceUDP:
                     audio_pcm = bytes(buffers.pop(sess))
                     last_voice.pop(sess, None)
                     if len(audio_pcm) >= 48000:  # at least 0.5s
-                        asyncio.create_task(self._answer_voice_audio(audio_pcm))
+                        asyncio.create_task(self._answer_voice_audio(audio_pcm, text_only=self.voice_text_enabled))
             except asyncio.TimeoutError:
                 now = time.monotonic()
                 for sess in list(buffers):
@@ -422,14 +424,14 @@ class VoiceUDP:
                         audio_pcm = bytes(buffers.pop(sess))
                         last_voice.pop(sess, None)
                         if len(audio_pcm) >= 48000:
-                            asyncio.create_task(self._answer_voice_audio(audio_pcm))
+                            asyncio.create_task(self._answer_voice_audio(audio_pcm, text_only=self.voice_text_enabled))
             except asyncio.CancelledError:
                 break
             except Exception as exc:
                 print(f"[VOICE REPLY] capture error: {type(exc).__name__}: {exc}")
 
-    async def _answer_voice_audio(self, pcm_audio: bytes):
-        if not self.voice_reply_enabled or not self.is_running:
+    async def _answer_voice_audio(self, pcm_audio: bytes, text_only: bool = False):
+        if not (self.voice_reply_enabled or self.voice_text_enabled) or not self.is_running:
             return
         try:
             import io, wave, base64
@@ -619,11 +621,20 @@ class VoiceUDP:
                     except Exception as exc:
                         print(f"[VOICE REPLY] DeepSeek key {key_index} failed: {type(exc).__name__}: {exc}")
 
-            if not answer or not self.voice_reply_enabled:
+            if not answer or not (self.voice_reply_enabled or self.voice_text_enabled):
                 if not gemini_keys and not groq_keys:
                     print("[VOICE REPLY] Add Gemini or Groq keys to Voice_apis.txt; DeepSeek needs Groq transcription.")
                 elif not transcript and not gemini_keys:
                     print("[VOICE REPLY] No provider could transcribe the voice.")
+                return
+
+            if text_only or self.voice_text_enabled:
+                callback = self.text_reply_callback
+                if callback:
+                    await callback(answer[:700])
+                    print(f"[VOICE TO TEXT] Text reply sent ({len(answer)} chars)")
+                else:
+                    print("[VOICE TO TEXT] No chat reply callback is configured.")
                 return
 
             language = "en"
@@ -2261,11 +2272,13 @@ class BotInstance:
 [FF00FF]          ◈ D I A B L O ◈
 [FFFFFF]        ADVANCED DIGITAL SYSTEM
 [FFD700]       INNOVATION  •  PRECISION  •  POWER
-[00FFFF]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"""
+[00FFFF]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━""",
                 """[FFFFFF]🎙️  V O I C E  C O M M A N D S
 [FFD700]╭────────────────────────────
 [00FFFF]│ /vr                     [FFFFFF]➜ Enable AI voice reply
 [FF5555]│ /vr off                 [FFFFFF]➜ Disable AI voice reply
+[00FFFF]│ /vtt                    [FFFFFF]➜ Listen and reply in text
+[FF5555]│ /vtt off                [FFFFFF]➜ Disable Voice to Text
 [00FF00]│ /mimic_on               [FFFFFF]➜ Enable live voice mimic
 [FF5555]│ /mimic_off              [FFFFFF]➜ Disable live voice mimic
 [FFD700]│ /ce                     [FFFFFF]➜ Enable emote mimic
@@ -2668,6 +2681,8 @@ class BotInstance:
             udp = self._active_voice_client
             if udp is not None:
                 udp.voice_reply_enabled = self.voice_reply_enabled
+                udp.voice_text_enabled = False
+                udp.text_reply_callback = None
                 if self.voice_reply_enabled:
                     if udp.voice_reply_task is None or udp.voice_reply_task.done():
                         udp.voice_reply_task = asyncio.create_task(udp._voice_reply_worker())
@@ -2678,6 +2693,25 @@ class BotInstance:
                         except asyncio.QueueEmpty: break
             state = "ON" if self.voice_reply_enabled else "OFF"
             await self._send_chat_reply(reply_id, chat_type, f"[00FF00]AI Voice Reply: {state}. Same-language replies enabled.")
+        elif low in ("/vtt", "/vtt off"):
+            enabled = (low == "/vtt")
+            self.voice_reply_enabled = False
+            udp = self._active_voice_client
+            if udp is None or not getattr(udp, "is_running", False):
+                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]No active Team Voice audio session. Join voice first, then use /vtt.")
+            else:
+                udp.voice_reply_enabled = False
+                udp.voice_text_enabled = enabled
+                udp.text_reply_callback = (
+                    lambda answer: self._send_chat_reply(reply_id, chat_type, f"[00D1FF]🎙️ {answer}")
+                ) if enabled else None
+                if enabled and (udp.voice_reply_task is None or udp.voice_reply_task.done()):
+                    udp.voice_reply_task = asyncio.create_task(udp._voice_reply_worker())
+                if not enabled:
+                    while not udp.voice_reply_packets.empty():
+                        try: udp.voice_reply_packets.get_nowait()
+                        except asyncio.QueueEmpty: break
+                await self._send_chat_reply(reply_id, chat_type, "[00FF00]Voice to Text: ON. Speak now; AI will answer with text only." if enabled else "[00FF00]Voice to Text: OFF.")
         elif low in ("/mimic_on", "/mimic_off"):
             self.voice_mimic_enabled = (low == "/mimic_on")
             udp = self._active_voice_client

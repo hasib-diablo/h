@@ -2120,13 +2120,13 @@ class BotInstance:
 [00FFFF]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"""
                 """[FFFFFF]🎙️  V O I C E  C O M M A N D S
 [FFD700]╭────────────────────────────
-[FFFFFF]│ /vr                     ➜ Enable AI voice reply
-[FFFFFF]│ /vr off                 ➜ Disable AI voice reply
-[FFFFFF]│ /mimic_on               ➜ Enable live voice mimic
-[FFFFFF]│ /mimic_off              ➜ Disable live voice mimic
-[FFFFFF]│ /ce                     ➜ Enable emote mimic
-[FFFFFF]│ /ce off                 ➜ Disable emote mimic
-[FFFFFF]│ /mimic <uid> <emote>    ➜ Send emote mimic
+[00FFFF]│ /vr                     [FFFFFF]➜ Enable AI voice reply
+[FF5555]│ /vr off                 [FFFFFF]➜ Disable AI voice reply
+[00FF00]│ /mimic_on               [FFFFFF]➜ Enable live voice mimic
+[FF5555]│ /mimic_off              [FFFFFF]➜ Disable live voice mimic
+[FFD700]│ /ce                     [FFFFFF]➜ Enable emote mimic
+[FF5555]│ /ce off                 [FFFFFF]➜ Disable emote mimic
+[FF00FF]│ /mimic <uid> <emote>    [FFFFFF]➜ Send emote mimic
 [FFD700]╰────────────────────────────""",
             )
             for index, section in enumerate(help_sections):

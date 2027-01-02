@@ -2351,12 +2351,15 @@ class BotInstance:
         elif low == "/status":
             st = "Playing" if (self._active_voice_client and getattr(self._active_voice_client, "is_running", False)) else ("Busy" if self.busy else "Ready")
             await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Bot Online ({st}) | Playlist: {len(self.music_playlist)} | Region: {self.region}")
-        elif low in ("/mimic_on", "/mimic_off"):
-            # Toggle state is exposed for compatibility; packet mirroring requires
-            # a supported incoming-emote event stream and is not enabled here.
-            self.emote_mimic_enabled = (low == "/mimic_on")
+        elif low in ("/ce", "/ce on", "/ce off"):
+            self.emote_mimic_enabled = (low != "/ce off")
             state = "ON" if self.emote_mimic_enabled else "OFF"
-            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Emote mimic setting: {state}.")
+            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Emote Mimic: {state}.")
+        elif low in ("/mimic_on", "/mimic_off"):
+            # Voice Mimic toggle; incoming voice processing is handled separately.
+            self.voice_mimic_enabled = (low == "/mimic_on")
+            state = "ON" if self.voice_mimic_enabled else "OFF"
+            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Voice Mimic: {state}.")
         elif low.startswith("/mimic "):
             parts = cmd.split(maxsplit=2)
             if len(parts) != 3 or not parts[1].isdigit():

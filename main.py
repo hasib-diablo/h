@@ -875,10 +875,10 @@ async def run_voice_session(bot, ip: str, port: int, chat_id: str, uid: int, aud
                     events.append(ev)
                     if isinstance(ev, dict):
                         if ev.get("type") == "BIN":
-                            print(f"[VOICE2] RX Peer BIN uid={ev.get('uid')} sess={ev.get('session')} dev={ev.get('dev_chat')}")
+                            # RX event is still processed; omit noisy console output.
                         else:
                             f1 = ev.get(1) if isinstance(ev.get(1), dict) else ev.get(1)
-                            print(f"[VOICE2] RX TCP cmd={f1} keys={list(ev.keys())}")
+                            # RX event is still processed; omit noisy console output.
             except (asyncio.CancelledError, asyncio.IncompleteReadError, asyncio.TimeoutError):
                 pass
             except Exception as e:
@@ -3105,9 +3105,30 @@ class BotInstance:
                 print(f"[{self.uid[:8]}] [ONLINE] Squad invite from uid={owner_uid} group={group_id} -> accepting...")
                 async def _accept():
                     try:
+                        # Close the old UDP/voice client first so it cannot remain
+                        # attached to the previous squad after accepting this invite.
+                        await self._stop_voice_session()
+                        old_udp = self._active_voice_client
+                        if old_udp is not None:
+                            try:
+                                await old_udp.stop()
+                            except Exception:
+                                pass
+                            self._active_voice_client = None
                         if self.online_writer and not self.online_writer.is_closing():
+                            try:
+                                self.online_writer.write(self.pgen.leave_squad(self.account_uid or 1))
+                                await self.online_writer.drain()
+                                await asyncio.sleep(0.15)
+                            except Exception:
+                                pass
                             self.online_writer.write(self.pgen.accept_squad(owner_uid, group_id))
                             await self.online_writer.drain()
+                        self.busy = False
+                        self.current_room_id = None
+                        self.current_squad_id = None
+                        self.current_squad_owner = None
+                        self.current_team_chat_id = None
                     except Exception as e:
                         print(f"[{self.uid[:8]}] [INVITE ACCEPT ERROR] {e}")
                 asyncio.create_task(_accept())

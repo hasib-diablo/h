@@ -612,7 +612,10 @@ class VoiceUDP:
                                 print("[VOICE REPLY] DeepSeek reply selected")
                                 break
                         else:
-                            print(f"[VOICE REPLY] DeepSeek key {key_index} HTTP {ds_response.status_code}: {ds_response.text[:140]}")
+                            # Insufficient balance is an expected account condition;
+                            # keep it out of the live console to avoid noisy repeated logs.
+                            if ds_response.status_code != 402:
+                                print(f"[VOICE REPLY] DeepSeek key {key_index} HTTP {ds_response.status_code}: {ds_response.text[:140]}")
                     except Exception as exc:
                         print(f"[VOICE REPLY] DeepSeek key {key_index} failed: {type(exc).__name__}: {exc}")
 
@@ -621,8 +624,6 @@ class VoiceUDP:
                     print("[VOICE REPLY] Add Gemini or Groq keys to Voice_apis.txt; DeepSeek needs Groq transcription.")
                 elif not transcript and not gemini_keys:
                     print("[VOICE REPLY] No provider could transcribe the voice.")
-                else:
-                    print("[VOICE REPLY] All configured voice AI providers failed.")
                 return
 
             language = "en"

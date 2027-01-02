@@ -5,3 +5,4 @@ web_users.sqlite3
 .env
 __pycache__/
 *.py[cod]
+apis.txt

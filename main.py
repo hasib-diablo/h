@@ -1976,6 +1976,13 @@ class BotInstance:
 [FFFFFF]        ADVANCED DIGITAL SYSTEM
 [FFD700]       INNOVATION  •  PRECISION  •  POWER
 [00FFFF]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"""
+                """[FFFFFF]🎙️  V O I C E  S Y S T E M
+[FFD700]╭────────────────────────────
+[FFFFFF]│ /vr                     ➜ Enable voice reply
+[FFFFFF]│ /vr off                 ➜ Disable voice reply
+[FFFFFF]│ /mimic_on               ➜ Enable live voice mimic
+[FFFFFF]│ /mimic_off              ➜ Disable live voice mimic
+[FFD700]╰────────────────────────────""",
             )
             for index, section in enumerate(help_sections):
                 await self._send_chat_reply(reply_id, chat_type, section)

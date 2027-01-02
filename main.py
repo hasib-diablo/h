@@ -476,7 +476,7 @@ class VoiceUDP:
                         if answer:
                             break
                     else:
-                        print(f"[VOICE REPLY] Gemini HTTP {response.status}: {response.text[:240]}")
+                        print(f"[VOICE REPLY] Gemini HTTP {response.status_code}: {response.text[:240]}")
                 except Exception as exc:
                     print(f"[VOICE REPLY] Gemini request error: {type(exc).__name__}: {exc}")
                     continue

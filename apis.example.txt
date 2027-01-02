@@ -1,0 +1,4 @@
+# Put one Gemini API key per line in Render Secret File: apis.txt
+# Never commit real API keys to this public repository.
+YOUR_GEMINI_API_KEY_1
+YOUR_GEMINI_API_KEY_2

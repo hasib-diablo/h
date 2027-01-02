@@ -466,7 +466,7 @@ class VoiceUDP:
                 try:
                     def _request():
                         return requests.post(
-                            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+                            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
                             params={"key":key}, json=payload, timeout=35
                         )
                     response = await asyncio.to_thread(_request)

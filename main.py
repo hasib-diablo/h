@@ -439,84 +439,192 @@ class VoiceUDP:
                 wav.setsampwidth(2)
                 wav.setframerate(48000)
                 wav.writeframes(pcm_audio)
-            encoded = base64.b64encode(wav_buffer.getvalue()).decode("ascii")
-            keys = []
-            for key_file in ("/etc/secrets/apis.txt", os.path.join(os.path.dirname(os.path.abspath(__file__)), "apis.txt")):
+            wav_bytes = wav_buffer.getvalue()
+            encoded = base64.b64encode(wav_bytes).decode("ascii")
+
+            # Voice credentials are intentionally isolated from apis.txt,
+            # which is used by the existing /gf feature.
+            voice_keys = {"GEMINI_API_KEY": [], "GROQ_API_KEY": [], "DEEPSEEK_API_KEY": []}
+            voice_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Voice_apis.txt")
+            for key_file in ("/etc/secrets/Voice_apis.txt", voice_file):
                 try:
                     with open(key_file, "r", encoding="utf-8") as f:
-                        keys.extend(x.strip() for x in f if x.strip() and not x.strip().startswith("#"))
+                        for raw_line in f:
+                            line = raw_line.strip()
+                            if not line or line.startswith("#") or "=" not in line:
+                                continue
+                            name, values = line.split("=", 1)
+                            name = name.strip().upper()
+                            if name in voice_keys:
+                                voice_keys[name].extend(
+                                    item.strip().strip('"').strip("'")
+                                    for item in values.replace(",", "\n").splitlines()
+                                    if item.strip()
+                                )
                 except OSError:
                     pass
-            keys.extend(x.strip() for x in os.getenv("GEMINI_API_KEYS", "").replace(",", "\n").splitlines() if x.strip())
-            keys = list(dict.fromkeys(keys))
-            if not keys:
-                print("[VOICE REPLY] No Gemini API keys found in apis.txt")
-                return
+
+            for env_name, target in (
+                ("GEMINI_API_KEYS", "GEMINI_API_KEY"),
+                ("GEMINI_API_KEY", "GEMINI_API_KEY"),
+                ("GROQ_API_KEYS", "GROQ_API_KEY"),
+                ("GROQ_API_KEY", "GROQ_API_KEY"),
+                ("DEEPSEEK_API_KEYS", "DEEPSEEK_API_KEY"),
+                ("DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY"),
+            ):
+                voice_keys[target].extend(
+                    x.strip() for x in os.getenv(env_name, "").replace(",", "\n").splitlines() if x.strip()
+                )
+            for name in voice_keys:
+                voice_keys[name] = list(dict.fromkeys(voice_keys[name]))
+
             prompt = (
-                "Listen to this short voice recording. Understand what the speaker said and reply naturally. "
-                "IMPORTANT: detect the language actually spoken and answer in that same language. "
-                "If Bengali is spoken, reply in Bengali; if English, reply in English; if Hindi, reply in Hindi. "
-                "For mixed speech, naturally match the dominant language. Keep the reply brief (one or two sentences). "
-                "Return only the spoken reply text, with no labels or explanation."
+                "Reply naturally to the speaker. Detect the language actually spoken and answer in that same language. "
+                "Bengali speech: Bengali reply; English speech: English reply; Hindi speech: Hindi reply. "
+                "For mixed speech, use the dominant language. Keep it brief, one or two sentences. "
+                "Return only the spoken reply text, without labels."
             )
-            payload = {"contents":[{"parts":[{"text":prompt},{"inline_data":{"mime_type":"audio/wav","data":encoded}}]}],
-                       "generationConfig":{"temperature":0.65,"maxOutputTokens":120}}
             answer = ""
-            # Discover models allowed for each API key instead of hard-coding
-            # a model that may not be enabled for that Google AI Studio project.
-            for key_index, key in enumerate(keys, 1):
+
+            # 1) Gemini: accepts the original audio directly.
+            gemini_keys = voice_keys["GEMINI_API_KEY"]
+            for key_index, key in enumerate(gemini_keys, 1):
                 try:
                     def _list_models():
                         return requests.get(
                             "https://generativelanguage.googleapis.com/v1beta/models",
-                            params={"key": key}, timeout=20
+                            params={"key": key}, timeout=18
                         )
                     model_response = await asyncio.to_thread(_list_models)
                     model_names = []
                     if model_response.ok:
                         for item in model_response.json().get("models", []):
-                            methods = item.get("supportedGenerationMethods", [])
-                            name = item.get("name", "")
-                            if "generateContent" in methods and name.startswith("models/"):
-                                model_names.append(name.split("/", 1)[1])
+                            if "generateContent" in item.get("supportedGenerationMethods", []):
+                                name = item.get("name", "")
+                                if name.startswith("models/"):
+                                    model_names.append(name.split("/", 1)[1])
                     else:
-                        print(f"[VOICE REPLY] Model discovery HTTP {model_response.status_code}: {model_response.text[:180]}")
+                        print(f"[VOICE REPLY] Gemini key {key_index} model list HTTP {model_response.status_code}")
 
-                    preferred = [
-                        "gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash",
-                        "gemini-3.5-flash-lite", "gemini-3-flash-preview",
-                        "gemini-2.5-flash"
-                    ]
+                    preferred = ["gemini-2.5-flash", "gemini-2.0-flash"]
                     available = [m for m in preferred if m in model_names]
                     available.extend(m for m in model_names if "flash" in m.lower() and m not in available)
-                    # Try only a few supported Flash models to keep voice replies fast.
-                    for model in available[:5]:
+                    payload = {
+                        "contents": [{"parts": [
+                            {"text": prompt},
+                            {"inline_data": {"mime_type": "audio/wav", "data": encoded}}
+                        ]}],
+                        "generationConfig": {"temperature": 0.65, "maxOutputTokens": 120}
+                    }
+                    for model in available[:4]:
                         try:
                             def _request(model_name=model):
                                 return requests.post(
                                     f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent",
-                                    params={"key": key}, json=payload, timeout=35
+                                    params={"key": key}, json=payload, timeout=30
                                 )
                             response = await asyncio.to_thread(_request)
                             if response.ok:
-                                data = response.json()
-                                answer = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                                parts = response.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                                answer = "".join(p.get("text", "") for p in parts).strip()
                                 if answer:
-                                    print(f"[VOICE REPLY] Model selected: {model}")
+                                    print(f"[VOICE REPLY] Gemini selected: {model}")
                                     break
                             else:
-                                print(f"[VOICE REPLY] {model} HTTP {response.status_code}: {response.text[:180]}")
+                                print(f"[VOICE REPLY] Gemini {model} HTTP {response.status_code}: {response.text[:140]}")
                         except Exception as exc:
-                            print(f"[VOICE REPLY] {model} request error: {type(exc).__name__}: {exc}")
+                            print(f"[VOICE REPLY] Gemini {model} error: {type(exc).__name__}: {exc}")
                     if answer:
                         break
-                    if not model_names:
-                        print(f"[VOICE REPLY] No generateContent models listed for API key {key_index}")
                 except Exception as exc:
-                    print(f"[VOICE REPLY] API key {key_index} model discovery failed: {type(exc).__name__}: {exc}")
-                    continue
+                    print(f"[VOICE REPLY] Gemini key {key_index} failed: {type(exc).__name__}: {exc}")
+
+            # 2) Groq: Whisper transcribes the voice, then a chat model replies.
+            transcript = ""
+            groq_keys = voice_keys["GROQ_API_KEY"]
+            for key_index, key in enumerate(groq_keys, 1):
+                try:
+                    def _transcribe():
+                        return requests.post(
+                            "https://api.groq.com/openai/v1/audio/transcriptions",
+                            headers={"Authorization": f"Bearer {key}"},
+                            files={"file": ("voice.wav", wav_bytes, "audio/wav")},
+                            data={"model": "whisper-large-v3-turbo", "response_format": "json"},
+                            timeout=35
+                        )
+                    stt_response = await asyncio.to_thread(_transcribe)
+                    if not stt_response.ok:
+                        print(f"[VOICE REPLY] Groq STT key {key_index} HTTP {stt_response.status_code}: {stt_response.text[:140]}")
+                        continue
+                    transcript = stt_response.json().get("text", "").strip()
+                    if not transcript:
+                        continue
+                    print(f"[VOICE REPLY] Groq transcription received ({len(transcript)} chars)")
+                    def _groq_chat():
+                        return requests.post(
+                            "https://api.groq.com/openai/v1/chat/completions",
+                            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                            json={
+                                "model": "openai/gpt-oss-20b",
+                                "messages": [
+                                    {"role": "system", "content": prompt},
+                                    {"role": "user", "content": transcript}
+                                ],
+                                "temperature": 0.65,
+                                "max_completion_tokens": 120
+                            },
+                            timeout=30
+                        )
+                    chat_response = await asyncio.to_thread(_groq_chat)
+                    if chat_response.ok:
+                        answer = chat_response.json()["choices"][0]["message"]["content"].strip()
+                        if answer:
+                            print("[VOICE REPLY] Groq GPT-OSS reply selected")
+                            break
+                    else:
+                        print(f"[VOICE REPLY] Groq chat HTTP {chat_response.status_code}: {chat_response.text[:140]}")
+                except Exception as exc:
+                    print(f"[VOICE REPLY] Groq key {key_index} failed: {type(exc).__name__}: {exc}")
+
+            # 3) DeepSeek is text-only here, so it uses Groq's transcript.
+            if not answer and transcript:
+                for key_index, key in enumerate(voice_keys["DEEPSEEK_API_KEY"], 1):
+                    try:
+                        def _deepseek_chat():
+                            return requests.post(
+                                "https://api.deepseek.com/chat/completions",
+                                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                                json={
+                                    "model": "deepseek-flash",
+                                    "messages": [
+                                        {"role": "system", "content": prompt},
+                                        {"role": "user", "content": transcript}
+                                    ],
+                                    "max_tokens": 120,
+                                    "thinking": {"type": "disabled"}
+                                },
+                                timeout=35
+                            )
+                        ds_response = await asyncio.to_thread(_deepseek_chat)
+                        if ds_response.ok:
+                            answer = ds_response.json()["choices"][0]["message"]["content"].strip()
+                            if answer:
+                                print("[VOICE REPLY] DeepSeek reply selected")
+                                break
+                        else:
+                            print(f"[VOICE REPLY] DeepSeek key {key_index} HTTP {ds_response.status_code}: {ds_response.text[:140]}")
+                    except Exception as exc:
+                        print(f"[VOICE REPLY] DeepSeek key {key_index} failed: {type(exc).__name__}: {exc}")
+
             if not answer or not self.voice_reply_enabled:
+                if not gemini_keys and not groq_keys:
+                    print("[VOICE REPLY] Add Gemini or Groq keys to Voice_apis.txt; DeepSeek needs Groq transcription.")
+                elif not transcript and not gemini_keys:
+                    print("[VOICE REPLY] No provider could transcribe the voice.")
+                else:
+                    print("[VOICE REPLY] All configured voice AI providers failed.")
                 return
+
             language = "en"
             if any("\u0980" <= ch <= "\u09ff" for ch in answer):
                 language = "bn"

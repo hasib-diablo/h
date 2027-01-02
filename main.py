@@ -385,9 +385,18 @@ class VoiceUDP:
                 if decoder is None:
                     decoder = opuslib.Decoder(48000, 1)
                     decoders[sess] = decoder
-                try:
-                    pcm = decoder.decode(packet, 960, False)
-                except Exception:
+                pcm = None
+                decode_error = None
+                for frame_size in (960, 1920, 2880, 480, 120):
+                    try:
+                        pcm = decoder.decode(packet, frame_size, False)
+                        if pcm:
+                            break
+                    except Exception as exc:
+                        decode_error = exc
+                if not pcm:
+                    if decode_error:
+                        print(f"[VOICE REPLY] Opus decode skipped: {type(decode_error).__name__}")
                     continue
                 if not pcm:
                     continue
@@ -466,7 +475,10 @@ class VoiceUDP:
                         answer = data["candidates"][0]["content"]["parts"][0]["text"].strip()
                         if answer:
                             break
-                except Exception:
+                    else:
+                        print(f"[VOICE REPLY] Gemini HTTP {response.status}: {response.text[:240]}")
+                except Exception as exc:
+                    print(f"[VOICE REPLY] Gemini request error: {type(exc).__name__}: {exc}")
                     continue
             if not answer or not self.voice_reply_enabled:
                 return
@@ -2509,7 +2521,11 @@ class BotInstance:
             udp = self._active_voice_client
             if udp is not None:
                 udp.voice_reply_enabled = self.voice_reply_enabled
-                if not self.voice_reply_enabled:
+                if self.voice_reply_enabled:
+                    if udp.voice_reply_task is None or udp.voice_reply_task.done():
+                        udp.voice_reply_task = asyncio.create_task(udp._voice_reply_worker())
+                    await self._send_chat_reply(reply_id, chat_type, "[00D1FF]Voice listener connected. Speak now; replies follow the speaker's language.")
+                else:
                     while not udp.voice_reply_packets.empty():
                         try: udp.voice_reply_packets.get_nowait()
                         except asyncio.QueueEmpty: break

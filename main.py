@@ -318,6 +318,9 @@ class VoiceUDP:
         self.gf_voice_frame_ids = {}
         self.mimic_queue = deque(maxlen=100)
         self.voice_mimic_enabled = False
+        self.voice_reply_enabled = False
+        self.voice_reply_packets = asyncio.Queue(maxsize=500)
+        self.voice_reply_task = None
 
     def _rx(self, data: bytes):
         self.rx_count += 1
@@ -341,6 +344,8 @@ class VoiceUDP:
                 # memory usage without limit.
                 if self.voice_mimic_enabled:
                     self.mimic_queue.append(bytes(payload))
+                if self.voice_reply_enabled and not self.voice_reply_packets.full():
+                    self.voice_reply_packets.put_nowait((sess, bytes(payload)))
 
     async def hello(self, tries: int = 3, wait: float = 1.0) -> bool:
         outer = self
@@ -365,6 +370,122 @@ class VoiceUDP:
         if self.task is None:
             self.is_running = True
             self.task = asyncio.create_task(self._run())
+        if self.voice_reply_task is None or self.voice_reply_task.done():
+            self.voice_reply_task = asyncio.create_task(self._voice_reply_worker())
+
+    async def _voice_reply_worker(self):
+        """Decode incoming Opus, detect a pause, then ask Gemini and speak back."""
+        decoders = {}
+        buffers = {}
+        last_voice = {}
+        while self.is_running:
+            try:
+                sess, packet = await asyncio.wait_for(self.voice_reply_packets.get(), timeout=0.5)
+                decoder = decoders.get(sess)
+                if decoder is None:
+                    decoder = opuslib.Decoder(48000, 1)
+                    decoders[sess] = decoder
+                try:
+                    pcm = decoder.decode(packet, 960, False)
+                except Exception:
+                    continue
+                if not pcm:
+                    continue
+                import array
+                samples = array.array("h")
+                samples.frombytes(pcm)
+                peak = max((abs(v) for v in samples), default=0)
+                if peak >= 180:
+                    buffers.setdefault(sess, bytearray()).extend(pcm)
+                    last_voice[sess] = time.monotonic()
+                elif sess in buffers and buffers[sess]:
+                    buffers[sess].extend(pcm)
+                now = time.monotonic()
+                if sess in buffers and buffers[sess] and now - last_voice.get(sess, now) >= 1.0:
+                    audio_pcm = bytes(buffers.pop(sess))
+                    last_voice.pop(sess, None)
+                    if len(audio_pcm) >= 48000:  # at least 0.5s
+                        asyncio.create_task(self._answer_voice_audio(audio_pcm))
+            except asyncio.TimeoutError:
+                now = time.monotonic()
+                for sess in list(buffers):
+                    if now - last_voice.get(sess, now) >= 1.0:
+                        audio_pcm = bytes(buffers.pop(sess))
+                        last_voice.pop(sess, None)
+                        if len(audio_pcm) >= 48000:
+                            asyncio.create_task(self._answer_voice_audio(audio_pcm))
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                print(f"[VOICE REPLY] capture error: {type(exc).__name__}: {exc}")
+
+    async def _answer_voice_audio(self, pcm_audio: bytes):
+        if not self.voice_reply_enabled or not self.is_running:
+            return
+        try:
+            import io, wave, base64
+            wav_buffer = io.BytesIO()
+            with wave.open(wav_buffer, "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(48000)
+                wav.writeframes(pcm_audio)
+            encoded = base64.b64encode(wav_buffer.getvalue()).decode("ascii")
+            keys = []
+            for key_file in ("/etc/secrets/apis.txt", os.path.join(os.path.dirname(os.path.abspath(__file__)), "apis.txt")):
+                try:
+                    with open(key_file, "r", encoding="utf-8") as f:
+                        keys.extend(x.strip() for x in f if x.strip() and not x.strip().startswith("#"))
+                except OSError:
+                    pass
+            keys.extend(x.strip() for x in os.getenv("GEMINI_API_KEYS", "").replace(",", "\n").splitlines() if x.strip())
+            keys = list(dict.fromkeys(keys))
+            if not keys:
+                print("[VOICE REPLY] No Gemini API keys found in apis.txt")
+                return
+            prompt = (
+                "Listen to this short voice recording. Understand what the speaker said and reply naturally. "
+                "IMPORTANT: detect the language actually spoken and answer in that same language. "
+                "If Bengali is spoken, reply in Bengali; if English, reply in English; if Hindi, reply in Hindi. "
+                "For mixed speech, naturally match the dominant language. Keep the reply brief (one or two sentences). "
+                "Return only the spoken reply text, with no labels or explanation."
+            )
+            payload = {"contents":[{"parts":[{"text":prompt},{"inline_data":{"mime_type":"audio/wav","data":encoded}}]}],
+                       "generationConfig":{"temperature":0.65,"maxOutputTokens":120}}
+            answer = ""
+            for key in keys:
+                try:
+                    def _request():
+                        return requests.post(
+                            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+                            params={"key":key}, json=payload, timeout=35
+                        )
+                    response = await asyncio.to_thread(_request)
+                    if response.ok:
+                        data = response.json()
+                        answer = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                        if answer:
+                            break
+                except Exception:
+                    continue
+            if not answer or not self.voice_reply_enabled:
+                return
+            language = "en"
+            if any("\u0980" <= ch <= "\u09ff" for ch in answer):
+                language = "bn"
+            elif any("\u0900" <= ch <= "\u097f" for ch in answer):
+                language = "hi"
+            voices = {
+                "bn": "bn-BD-PradeepNeural",
+                "hi": "hi-IN-MadhurNeural",
+                "en": "en-US-ChristopherNeural",
+            }
+            frames = await edge_tts_to_opus_frames(answer[:350], voices[language], rate="+0%", pitch="+0Hz")
+            if self.voice_reply_enabled and self.is_running and frames:
+                self.queue.extend(frames)
+                print(f"[VOICE REPLY] Spoken response queued ({language}, {len(frames)} frames)")
+        except Exception as exc:
+            print(f"[VOICE REPLY] processing failed: {type(exc).__name__}: {exc}")
 
     async def _run(self):
         nxt = time.monotonic()
@@ -420,6 +541,13 @@ class VoiceUDP:
 
     async def stop(self):
         self.is_running = False
+        self.voice_reply_enabled = False
+        self.voice_reply_packets = asyncio.Queue(maxsize=500)
+        if self.voice_reply_task and not self.voice_reply_task.done():
+            self.voice_reply_task.cancel()
+            try: await self.voice_reply_task
+            except Exception: pass
+        self.voice_reply_task = None
         self.queue.clear()
         if self.task:
             self.task.cancel()
@@ -618,6 +746,7 @@ async def run_voice_session(bot, ip: str, port: int, chat_id: str, uid: int, aud
 
         udp = VoiceUDP(ip, udp_port, session, idle_silence=True)
         udp.voice_mimic_enabled = bool(getattr(bot, "voice_mimic_enabled", False))
+        udp.voice_reply_enabled = bool(getattr(bot, "voice_reply_enabled", False))
         await udp.hello()
         await asyncio.sleep(1.5)
 
@@ -887,6 +1016,7 @@ class BotInstance:
         self.gf_locks = {}
         self.gf_voice_generation = {}
         self.voice_mimic_enabled = False
+        self.voice_reply_enabled = False
         self.gf_client = None
         self.gf_client_lock = asyncio.Lock()
         self.playlist_chat_id = None
@@ -2374,6 +2504,17 @@ class BotInstance:
             self.emote_mimic_enabled = (low != "/ce off")
             state = "ON" if self.emote_mimic_enabled else "OFF"
             await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Emote Mimic: {state}.")
+        elif low in ("/vr", "/vr off"):
+            self.voice_reply_enabled = (low == "/vr")
+            udp = self._active_voice_client
+            if udp is not None:
+                udp.voice_reply_enabled = self.voice_reply_enabled
+                if not self.voice_reply_enabled:
+                    while not udp.voice_reply_packets.empty():
+                        try: udp.voice_reply_packets.get_nowait()
+                        except asyncio.QueueEmpty: break
+            state = "ON" if self.voice_reply_enabled else "OFF"
+            await self._send_chat_reply(reply_id, chat_type, f"[00FF00]AI Voice Reply: {state}. Same-language replies enabled.")
         elif low in ("/mimic_on", "/mimic_off"):
             self.voice_mimic_enabled = (low == "/mimic_on")
             udp = self._active_voice_client

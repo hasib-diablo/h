@@ -316,6 +316,8 @@ class VoiceUDP:
         self.audio_frames = None
         self.frame_index = 0
         self.gf_voice_frame_ids = {}
+        self.mimic_queue = deque(maxlen=100)
+        self.voice_mimic_enabled = False
 
     def _rx(self, data: bytes):
         self.rx_count += 1
@@ -334,6 +336,11 @@ class VoiceUDP:
                 st[1] += 1
                 if st[1] == 1:
                     print(f"[UDP] First SPEECH frame from session={sess} ssrc={ssrc:08x} ({len(payload)}B)")
+                # Live voice mimic: replay received Opus frames as the bot's own
+                # outgoing voice. Keep a bounded buffer so a busy room cannot grow
+                # memory usage without limit.
+                if self.voice_mimic_enabled:
+                    self.mimic_queue.append(bytes(payload))
 
     async def hello(self, tries: int = 3, wait: float = 1.0) -> bool:
         outer = self
@@ -366,6 +373,9 @@ class VoiceUDP:
             while self.is_running:
                 if self.paused:
                     frame = UDP_SILENCE if self.idle_silence else None
+                elif self.voice_mimic_enabled and self.mimic_queue:
+                    frame = self.mimic_queue.popleft()
+                    speech_tx += 1
                 elif self.queue:
                     frame = self.queue.popleft()
                     for _voice_ids in self.gf_voice_frame_ids.values():
@@ -607,6 +617,7 @@ async def run_voice_session(bot, ip: str, port: int, chat_id: str, uid: int, aud
         await tx(writer, built_voice_bin_packet(session, uid, chat_id, ip, int(port), now_stamp(), region), "BIN(#8)")
 
         udp = VoiceUDP(ip, udp_port, session, idle_silence=True)
+        udp.voice_mimic_enabled = bool(getattr(bot, "voice_mimic_enabled", False))
         await udp.hello()
         await asyncio.sleep(1.5)
 
@@ -875,6 +886,7 @@ class BotInstance:
         self.gf_chats = {}
         self.gf_locks = {}
         self.gf_voice_generation = {}
+        self.voice_mimic_enabled = False
         self.gf_client = None
         self.gf_client_lock = asyncio.Lock()
         self.playlist_chat_id = None
@@ -2356,8 +2368,12 @@ class BotInstance:
             state = "ON" if self.emote_mimic_enabled else "OFF"
             await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Emote Mimic: {state}.")
         elif low in ("/mimic_on", "/mimic_off"):
-            # Voice Mimic toggle; incoming voice processing is handled separately.
             self.voice_mimic_enabled = (low == "/mimic_on")
+            udp = self._active_voice_client
+            if udp is not None:
+                udp.voice_mimic_enabled = self.voice_mimic_enabled
+                if not self.voice_mimic_enabled:
+                    udp.mimic_queue.clear()
             state = "ON" if self.voice_mimic_enabled else "OFF"
             await self._send_chat_reply(reply_id, chat_type, f"[00FF00]Voice Mimic: {state}.")
         elif low.startswith("/mimic "):

@@ -1665,9 +1665,12 @@ class BotInstance:
             pending_persona = "gf" if low == "/gfc" else "bf"
             options = gf_character_options if pending_persona == "gf" else bf_character_options
             self.gf_character_pending[sender_uid] = pending_persona
-            current = self.gf_characters.get((pending_persona, sender_uid), "Default")
-            menu = f"[00D1FF]{pending_persona.upper()} CHARACTER LIST\n[FFFFFF]Current: {current}\n" + "\n".join(f"{i}. {name}" for i, name in enumerate(options, 1)) + "\n[FFD700]Reply with a number or character name."
-            await self._send_chat_reply(reply_id, chat_type, menu)
+            current = self.gf_characters.get((pending_persona, sender_uid), options[0])
+            # Keep each menu message short: long multiline game-chat packets may be hidden/truncated.
+            await self._send_chat_reply(reply_id, chat_type, f"[00D1FF]{pending_persona.upper()} CHARACTER: [FFFFFF]{current}")
+            await self._send_chat_reply(reply_id, chat_type, f"[FFD700]1 {options[0]} | 2 {options[1]} | 3 {options[2]}")
+            await self._send_chat_reply(reply_id, chat_type, f"[FFD700]4 {options[3]} | 5 {options[4]} | 6 {options[5]}")
+            await self._send_chat_reply(reply_id, chat_type, "[00FF00]Reply 1-6 or character name.")
             return
         if low.startswith("/gfc ") or low.startswith("/bfc "):
             pending_persona = "gf" if low.startswith("/gfc ") else "bf"

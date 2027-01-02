@@ -1696,6 +1696,28 @@ class BotInstance:
             else:
                 await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Invalid language. Send 1-9, /1-/9, or a language name.")
             return
+        if low in ("/joke", "/joke en", "/joke bn", "/joke hi"):
+            language = low.split(maxsplit=1)[1] if " " in low else "en"
+            jokes = {
+                "en": [
+                    "Why did the computer go to the doctor? It had a virus!",
+                    "Why was the math book sad? It had too many problems.",
+                    "What do you call a sleeping bull? A bulldozer!"
+                ],
+                "bn": [
+                    "কম্পিউটার ঠান্ডা লাগলে কী করে? উইন্ডোজ বন্ধ করে দেয়! 😂",
+                    "বই কেন ডাক্তারের কাছে গেল? কারণ তার অনেক পৃষ্ঠা ব্যথা! 😄",
+                    "মাছ স্কুলে যায় না কেন? কারণ সে সবসময় জলে থাকে! 😂"
+                ],
+                "hi": [
+                    "कंप्यूटर डॉक्टर के पास क्यों गया? उसे वायरस हो गया था! 😂",
+                    "गणित की किताब उदास क्यों थी? उसमें बहुत सारी समस्याएँ थीं! 😄",
+                    "मछली पढ़ाई में अच्छी क्यों थी? क्योंकि वह हमेशा स्कूल में रहती थी! 😂"
+                ],
+            }
+            await self._send_chat_reply(reply_id, chat_type, "[FFD700]😂 " + random.choice(jokes[language]))
+            return
+
         if low in ("/gfv on", "/gfv"):
             self.gfv_enabled.add(sender_uid)
             self.gf_enabled.add(sender_uid)
@@ -1730,15 +1752,22 @@ class BotInstance:
                     cancel_ids.clear()
             await self._send_chat_reply(reply_id, chat_type, "[FFFF00]BF mode and voice OFF. Current and pending BF speech cancelled.")
             return
-        if low.startswith("/gf name ") or low.startswith("/bf name "):
-            persona_name = "bf" if low.startswith("/bf name ") else "gf"
-            display_name = cmd.split(maxsplit=2)[2].strip()[:32]
+        if low in ("/gf name", "/bf name", "/gf resetname", "/bf resetname") or low.startswith(("/gf name ", "/bf name ")):
+            persona_name = "bf" if low.startswith("/bf") else "gf"
+            if low.endswith("resetname"):
+                self.gf_display_names.pop((persona_name, sender_uid), None)
+                self.gf_chats.pop(f"{persona_name}:{sender_uid}", None)
+                default_name = self.gf_characters.get((persona_name, sender_uid), "Lucia" if persona_name == "gf" else "Daniel")
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{persona_name.upper()} custom name cleared. Default name: {default_name}.")
+                return
+            parts = cmd.split(maxsplit=2)
+            display_name = parts[2].strip()[:32] if len(parts) == 3 else ""
             if not display_name:
-                await self._send_chat_reply(reply_id, chat_type, "[FFFF00]Usage: /gf name <name> or /bf name <name>")
+                await self._send_chat_reply(reply_id, chat_type, f"[FFFF00]Usage: /{persona_name} name <your custom name> | /{persona_name} resetname")
             else:
                 self.gf_display_names[(persona_name, sender_uid)] = display_name
                 self.gf_chats.pop(f"{persona_name}:{sender_uid}", None)
-                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{persona_name.upper()} display name set to {display_name}. I will use this name in chat.")
+                await self._send_chat_reply(reply_id, chat_type, f"[00FF00]{persona_name.upper()} name changed to {display_name}.")
             return
         if low in ("/gf lang", "/gf language", "/bf lang", "/bf language") or low.startswith(("/gf lang ", "/gf language ", "/bf lang ", "/bf language ")):
             persona_name = "BF" if low.startswith("/bf") else "GF"

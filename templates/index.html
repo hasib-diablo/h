@@ -277,8 +277,8 @@
                 </div>
                 <div class="px-4 pb-4 grid grid-cols-3 gap-2">
                     <button onclick="msg('FORCE KILL SENT')" class="btn-op btn-force">🚫 Force Kill</button>
-                    <button onclick="document.getElementById('logs').innerHTML=''" class="btn-op btn-util">🗑 Clear</button>
-                    <button onclick="msg('AUTO SCROLL ENABLED')" class="btn-op btn-util">↕ Scroll</button>
+                    <button onclick="clearConsoleLogs()" class="btn-op btn-util">🗑 Clear</button>
+                    <button id="auto-scroll-btn" onclick="toggleConsoleAutoScroll()" class="btn-op btn-util">↕ Auto Scroll: ON</button>
                 </div>
                 <div id="logs" class="console-box">Console Initialized...</div>
             </div>
@@ -623,6 +623,31 @@ async function control(action) {
     }
 }
 
+let consoleAutoScroll = localStorage.getItem('diablo_console_auto_scroll') !== 'off';
+let consoleClearedAt = 0;
+
+function updateAutoScrollButton() {
+    const btn = document.getElementById('auto-scroll-btn');
+    if (btn) btn.textContent = '↕ Auto Scroll: ' + (consoleAutoScroll ? 'ON' : 'OFF');
+}
+function scrollConsoleToBottom() {
+    const logs = document.getElementById('logs');
+    if (logs && consoleAutoScroll) logs.scrollTop = logs.scrollHeight;
+}
+function toggleConsoleAutoScroll() {
+    consoleAutoScroll = !consoleAutoScroll;
+    localStorage.setItem('diablo_console_auto_scroll', consoleAutoScroll ? 'on' : 'off');
+    updateAutoScrollButton();
+    if (consoleAutoScroll) scrollConsoleToBottom();
+}
+function clearConsoleLogs() {
+    const logs = document.getElementById('logs');
+    if (!logs) return;
+    logs.replaceChildren();
+    consoleClearedAt = Date.now();
+}
+updateAutoScrollButton();
+
 async function loadDashboardLogs() {
     const name = localStorage.getItem('bot_name') || 'default';
     const logs = document.getElementById('logs');
@@ -638,7 +663,7 @@ async function loadDashboardLogs() {
             line.textContent = '[' + (item.created_at || '') + '] ' + item.message;
             logs.appendChild(line);
         });
-        logs.scrollTop = logs.scrollHeight;
+        scrollConsoleToBottom();
     } catch (err) {
         console.warn('Could not refresh dashboard logs:', err);
     }
@@ -653,7 +678,7 @@ socket.on('new_log', (m) => {
         div.className = "mb-1 border-l border-cyan-400/50 pl-2 text-white";
         div.innerText = `[${new Date().toLocaleTimeString()}] ${m.data || m.msg || ''}`;
         logs.appendChild(div);
-        logs.scrollTop = logs.scrollHeight;
+        scrollConsoleToBottom();
     }
 });
         async function guildApi(type) {
